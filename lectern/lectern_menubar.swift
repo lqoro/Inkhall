@@ -316,8 +316,8 @@ final class MainWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDe
         <!doctype html><meta charset="utf-8">
         <meta name="color-scheme" content="light dark">
         <style>
-        :root{--ground:#f2f4f7;--ink:#0a0a0a;--muted:#5f636b;--line:#d2d6dc;--accent:#3b6ef5;--danger:#c4242a}
-        @media (prefers-color-scheme:dark){:root{--ground:#111214;--ink:#f3f3f4;--muted:#a7aab1;--line:#3d4046;--accent:#6d9bff;--danger:#ff7a6e}}
+        :root{--ground:#f2f4f7;--ink:#0d1015;--muted:#566070;--line:#dde1e8;--accent:#2f5fe0;--danger:#b3261e}
+        @media (prefers-color-scheme:dark){:root{--ground:#0d1015;--ink:#f2f4f7;--muted:#a3acb9;--line:#2b3038;--accent:#5b87ff;--danger:#ff8a7a}}
         html,body{height:100%;margin:0}
         body{background:var(--ground);color:var(--ink);display:flex;align-items:center;justify-content:center;
           font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
