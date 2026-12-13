@@ -455,9 +455,7 @@ function renderNotes(doc) {
   }
   const foot = document.createElement("p");
   foot.className = "note-foot";
-  const writer = doc.engine && doc.engine !== "none"
-    ? `Written on this computer by ${esc(doc.engine)}.` : "Taken straight from the transcript.";
-  foot.innerHTML = `${writer} Dimmed timestamps are approximate. ` +
+  foot.innerHTML = `Made on this computer from your transcript. ` +
     `<button id="regenNotes" class="ghost tiny">Rewrite</button>`;
   host.appendChild(foot);
   $("regenNotes").onclick = async (e) => {
