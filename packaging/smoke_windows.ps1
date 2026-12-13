@@ -38,43 +38,44 @@ $env:LECTERN_BIN_DIR = $bin
 $env:LECTERN_PORT = "$Port"
 $server = Start-Process $py -ArgumentList "-m", "lectern" -WorkingDirectory $App -PassThru -NoNewWindow `
   -RedirectStandardOutput "$work\server.out" -RedirectStandardError "$work\server.err"
-$base = "http://127.0.0.1:$Port"
-$up = $false
-foreach ($i in 1..60) { try { Invoke-RestMethod "$base/api/status" | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
-if (-not $up) { Fail "server did not answer on $base" }
-
-Step "download the speech model, as a person would in Settings"
-if (-not (Invoke-RestMethod "$base/api/status").needs_model) { Fail "a fresh install should ask for the speech model" }
-$sys = Invoke-RestMethod "$base/api/system"
-if ($sys.model.id -ne "parakeet-tdt-0.6b-v3") { Fail "unexpected speech model '$($sys.model.id)'" }
-Invoke-RestMethod -Method Post "$base/api/models/download" -ContentType "application/json" -Body "{}" | Out-Null
-$dl = $null
-foreach ($i in 1..450) {
-  $dl = (Invoke-RestMethod "$base/api/system").download
-  if (-not $dl.running) { break }
-  Start-Sleep 2
-}
-if ($dl.running) { Fail "speech model download did not finish in 15 minutes" }
-if ($dl.error) { Fail "speech model download failed: $($dl.error)" }
-if ((Invoke-RestMethod "$base/api/status").needs_model) { Fail "server does not see the downloaded speech model" }
-$sys = Invoke-RestMethod "$base/api/system"
-if (-not $sys.model.installed -or $sys.active.id -ne $sys.model.id) { Fail "the downloaded model is not the one in use" }
-Write-Host "speech model ok: $($sys.active.id) in $($sys.active.file)"
-
-Step "the new name, where a person sees it"
-if ((Split-Path $App -Leaf) -notlike "Inkhall-*") { Fail "the unzipped folder is not named Inkhall-..." }
-if (-not (Test-Path (Join-Path $App "Inkhall.bat"))) { Fail "no Inkhall.bat" }
-$page = (Invoke-WebRequest "$base/" -UseBasicParsing).Content
-if ($page -notmatch "<title>Inkhall</title>") { Fail "the window title is not Inkhall" }
-$about = (Invoke-RestMethod "$base/api/diagnostics").app
-if ($about -notlike "Inkhall *") { Fail "Settings shows '$about'" }
-# Text a person reads: the console window, the read-me, the page and its install name.
-$seen = @(Select-String -Path (Join-Path $App "Inkhall.bat") -Pattern "^\s*(title|echo)\b.*lectern")
-$seen += @(Select-String -Path (Join-Path $App "READ ME FIRST.txt"), (Join-Path $App "web\index.html"), (Join-Path $App "web\manifest.webmanifest") -Pattern "lectern")
-if ($seen) { $seen | ForEach-Object { Write-Host $_ }; Fail "the old name is still visible" }
-Write-Host "name ok: $about"
-
+# from here on the server must stop, also when a check fails early
 try {
+  $base = "http://127.0.0.1:$Port"
+  $up = $false
+  foreach ($i in 1..60) { try { Invoke-RestMethod "$base/api/status" | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
+  if (-not $up) { Fail "server did not answer on $base" }
+
+  Step "download the speech model, as a person would in Settings"
+  if (-not (Invoke-RestMethod "$base/api/status").needs_model) { Fail "a fresh install should ask for the speech model" }
+  $sys = Invoke-RestMethod "$base/api/system"
+  if ($sys.model.id -ne "parakeet-tdt-0.6b-v3") { Fail "unexpected speech model '$($sys.model.id)'" }
+  Invoke-RestMethod -Method Post "$base/api/models/download" -ContentType "application/json" -Body "{}" | Out-Null
+  $dl = $null
+  foreach ($i in 1..450) {
+    $dl = (Invoke-RestMethod "$base/api/system").download
+    if (-not $dl.running) { break }
+    Start-Sleep 2
+  }
+  if ($dl.running) { Fail "speech model download did not finish in 15 minutes" }
+  if ($dl.error) { Fail "speech model download failed: $($dl.error)" }
+  if ((Invoke-RestMethod "$base/api/status").needs_model) { Fail "server does not see the downloaded speech model" }
+  $sys = Invoke-RestMethod "$base/api/system"
+  if (-not $sys.model.installed -or $sys.active.id -ne $sys.model.id) { Fail "the downloaded model is not the one in use" }
+  Write-Host "speech model ok: $($sys.active.id) in $($sys.active.file)"
+
+  Step "the new name, where a person sees it"
+  if ((Split-Path $App -Leaf) -notlike "Inkhall-*") { Fail "the unzipped folder is not named Inkhall-..." }
+  if (-not (Test-Path (Join-Path $App "Inkhall.bat"))) { Fail "no Inkhall.bat" }
+  $page = (Invoke-WebRequest "$base/" -UseBasicParsing).Content
+  if ($page -notmatch "<title>Inkhall</title>") { Fail "the window title is not Inkhall" }
+  $about = (Invoke-RestMethod "$base/api/diagnostics").app
+  if ($about -notlike "Inkhall *") { Fail "Settings shows '$about'" }
+  # Text a person reads: the console window, the read-me, the page and its install name.
+  $seen = @(Select-String -Path (Join-Path $App "Inkhall.bat") -Pattern "^\s*(title|echo)\b.*lectern")
+  $seen += @(Select-String -Path (Join-Path $App "READ ME FIRST.txt"), (Join-Path $App "web\index.html"), (Join-Path $App "web\manifest.webmanifest") -Pattern "lectern")
+  if ($seen) { $seen | ForEach-Object { Write-Host $_ }; Fail "the old name is still visible" }
+  Write-Host "name ok: $about"
+
   Step "import and process"
   Invoke-RestMethod -Method Post "$base/api/notice" | Out-Null
   $r = Invoke-RestMethod -Method Post "$base/api/import?title=Smoke%20test&filename=lecture.wav" `
