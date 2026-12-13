@@ -183,23 +183,15 @@ def _fluidaudio_to_whisper_json(src: Path, dst: Path) -> None:
 
 
 def run_with_fallback(wav: Path, out_prefix: Path, *, progress_cb=None) -> tuple[Path, str]:
-    """run_whisper, and when the Parakeet (CoreML) model fails, once more with the best installed
-    whisper model so a lecture is not lost. Returns the JSON and the id of the model that made it."""
-    path, model, _ = models.active()
+    """Transcribe with the one speech model (Parakeet). Returns the JSON and the model id.
+    There is no second model to fall back on; on failure the lecture stays queued for Process now."""
     try:
         return run_whisper(wav, out_prefix, progress_cb=progress_cb), models.active_name()
     except TranscriptionError as e:
-        if path is None or not path.is_dir():
-            raise
-        spare = next((m for m in models.installed() if not m.is_folder), None)
-        if spare is None:
-            raise TranscriptionError(
-                "Parakeet could not transcribe this lecture and no Whisper model is installed to "
-                "fall back on. Please download a Whisper model in Settings, then press Process now."
-                f"\n\nDetails: {e}") from e
-        log.warning("%s failed (%s); falling back to %s", model.id if model else path.name, e, spare.id)
-        return run_whisper(wav, out_prefix, progress_cb=progress_cb,
-                           model=models.installed_path(spare)), spare.id
+        raise TranscriptionError(
+            "The speech model could not transcribe this lecture. Check that it finished "
+            "downloading in Settings, then press Process now."
+            f"\n\nDetails: {e}") from e
 
 
 _WAV_BYTES_PER_S = 32_000            # 16 kHz mono s16le

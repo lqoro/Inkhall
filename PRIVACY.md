@@ -9,7 +9,7 @@
   and notes are saved as ordinary files in `~/Lectures` and are yours to keep,
   move or delete.
 - **Network use is limited to what you ask for:**
-  - downloading a speech model when you press **Download** (from Hugging Face);
+  - downloading a speech model when you press **Download** (from GitHub);
   - **update checks in the Mac app**, once a day unless you turn them off in
     Settings ▸ Updates (details below);
   - links you click (GitHub, donation page), which open in your browser.
