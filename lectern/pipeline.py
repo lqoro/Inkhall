@@ -3,7 +3,7 @@
 Two process-wide FIFO locks:
   * STAGE_LOCK serializes the audio stages (extract, concat, transcribe,
     archive), so at most one whisper runs at a time.
-  * NOTES_LOCK serializes the notes stage (the Ollama LLM, up to ~30 min).
+  * NOTES_LOCK serializes the notes stage (key-sentence notes).
 
 Archive runs before notes so the player switches from the huge master.wav to
 the compressed archive as soon as the audio is safe, and a lecture's notes no
@@ -11,10 +11,10 @@ longer hold up the next lecture's transcription (or a notes rewrite on another
 lecture).
 
 The RAM invariant on small machines: whisper peaks around 1.05 GB on a
-50-minute lecture and qwen2.5:3b needs ~2.3 GB. Below SHARED_RAM_MIN_BYTES
+50-minute lecture. Below SHARED_RAM_MIN_BYTES
 (hardware.effective_ram_bytes, i.e. in 8 GB-Mac terms; unknown RAM counts as
-small) they must NEVER be resident together, so the notes stage also holds
-STAGE_LOCK while the LLM runs -- the old behaviour, for both the pipeline's
+small) the notes stage also holds
+STAGE_LOCK while it runs -- the old behaviour, for both the pipeline's
 notes and "Rewrite notes". At or above it, notes hold only NOTES_LOCK and may
 run beside another lecture's transcription. Lock order is always NOTES_LOCK
 then STAGE_LOCK; the audio path takes only STAGE_LOCK and releases it before
@@ -47,7 +47,7 @@ import traceback
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from . import (archive, concat, config, hardware, importer, live, models, notes, premap,
+from . import (archive, concat, config, hardware, importer, live, models, notes,
                storage, transcribe, warmup)
 from .storage import Lecture
 
@@ -176,7 +176,6 @@ class Job:
     indeterminate: bool = False
     started: float = field(default_factory=time.time)
     # Run-private context, never shown (as_dict lists what the page sees).
-    premapped: dict = field(default_factory=dict, repr=False)
     notes_run: _NotesRun | None = field(default=None, repr=False)
     timing: dict = field(default_factory=dict, repr=False)
     notes_stats: dict = field(default_factory=dict, repr=False)
@@ -288,10 +287,6 @@ class Pipeline:
                 # never takes STAGE_LOCK, so it must run before we queue).
                 self._set(job, "waiting", 0, "finishing the live transcript")
                 live.LIVE.finish(job.lecture_id)
-                # Pre-mapping stops now (never waits); its cache is read before
-                # the transcription stage discards it with the draft.
-                premap.PREMAP.stop(job.lecture_id)
-                job.premapped = premap.load(lec)
             self._set(job, "waiting", 0, "waiting for a free processing slot")
             with STAGE_LOCK:
                 if extract:
@@ -340,7 +335,6 @@ class Pipeline:
             if run is not None:
                 run.abandon(job.lecture_id)
             self._record_timing(job, lec)
-            job.premapped = {}
             if run is not None:
                 run.result = None
             with self._lock:
@@ -372,23 +366,14 @@ class Pipeline:
             lec.update(timing=timing)
         except Exception:
             log.warning("could not record the timing of %s", job.lecture_id, exc_info=True)
-        st = job.notes_stats
-        maps = st.get("map_s") or []
-        pm = st.get("premap") or {}
 
         def sec(key: str) -> str:
             v = timing.get(key)
             return "-" if v is None else f"{v:.1f}s"
-        log.info("timing %s: concat %s, transcribe %s, archive %s, notes %s "
-                 "(%s after the archive, %s); notes: %d parts by the model "
-                 "(mean %.1fs), %d reused (%d exact, %d fuzzy), reduce %s",
+        log.info("timing %s: concat %s, transcribe %s, archive %s, notes %s (%s after the archive, %s)",
                  job.lecture_id, sec("concat_s"), sec("transcribe_s"),
                  sec("archive_s"), sec("notes_s"), sec("notes_after_archive_s"),
-                 "beside the archive" if timing["overlap"] else "serial",
-                 len(maps), (sum(maps) / len(maps)) if maps else 0.0,
-                 pm.get("exact", 0) + pm.get("fuzzy", 0), pm.get("exact", 0),
-                 pm.get("fuzzy", 0),
-                 "-" if st.get("reduce_s") is None else f"{st['reduce_s']:.1f}s")
+                 "beside the archive" if timing["overlap"] else "serial")
 
     def _start_notes(self, job: Job, lec: Lecture) -> _NotesRun:
         """Compute this lecture's notes in the background (module doc). The
@@ -547,7 +532,7 @@ class Pipeline:
             raise notes.Cancelled()
         stats: dict = {}
         t0 = time.time()
-        nd = notes.generate(doc, progress_cb=on_chunk, premapped=job.premapped,
+        nd = notes.generate(doc, progress_cb=on_chunk,
                             stats=stats, cancel=run.cancel if run else None)
         return {"nd": nd, "stats": stats, "compute_s": round(time.time() - t0, 1)}
 
@@ -569,8 +554,7 @@ class Pipeline:
                           "generated_utc": storage.utcnow(),
                           "compute_s": result["compute_s"],
                           "map_s": stats.get("map_s") or [],
-                          "reduce_s": stats.get("reduce_s"),
-                          "premap": stats.get("premap") or {}})
+                          "reduce_s": stats.get("reduce_s")})
         self._set(job, "noting", 98, f"{n_bul} notes written")
 
     def _archive(self, job: Job, lec: Lecture) -> None:

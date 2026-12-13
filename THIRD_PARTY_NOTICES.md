@@ -3,7 +3,7 @@
 Inkhall itself is released under the MIT License (see `LICENSE`). The Mac app
 and the Windows beta bundle the components listed in the first two sections.
 When you run Inkhall from source instead, nothing is bundled: you install the
-tools yourself (with `install.sh`, Homebrew, pip or Ollama), and each one stays
+tools yourself (with `install.sh`, Homebrew or pip), and each one stays
 under its own licence.
 
 ## Included in the Mac app (Inkhall.app)
@@ -75,8 +75,6 @@ release page, when you press Download. It is not part of the app.
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (incl. ggml) | speech-to-text | MIT |
 | [OpenAI Whisper](https://github.com/openai/whisper) model weights, as ggml files from [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) | speech-to-text models, downloaded only when you press Download | MIT |
 | [FFmpeg](https://ffmpeg.org) (Homebrew build) | reading imported files, audio encode/decode | GPL-3.0-or-later as built by Homebrew (FFmpeg itself is LGPL-2.1-or-later with optional GPL parts) |
-| [Ollama](https://ollama.com) | runs the optional study-notes model | MIT |
-| [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct) (`qwen2.5:3b`) | optional study notes | **Qwen Research License** — permits research and evaluation use only; commercial use needs a licence from Alibaba Cloud. Read it before installing with `./install.sh --notes`. Without it, Inkhall falls back to notes built from the lecture's own sentences. |
 
 ## Python packages (installed with pip from `requirements.txt`)
 
@@ -100,8 +98,7 @@ AppKit, Carbon, IOKit) under Apple's terms for macOS.
 ## Trademarks
 
 Apple, Mac and macOS are trademarks of Apple Inc. Windows is a trademark of
-Microsoft Corporation. "Whisper" is associated with OpenAI, "Qwen" with Alibaba
-Cloud, "FFmpeg" with the FFmpeg project and "Ollama" with Ollama Inc. Inkhall is
+Microsoft Corporation. "Whisper" is associated with OpenAI and "FFmpeg" with the FFmpeg project. Inkhall is
 an independent project and is not affiliated with or endorsed by any of them, or
 by any school or university.
 

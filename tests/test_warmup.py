@@ -132,17 +132,6 @@ class Warms(Base):
             self.W.request()
             wait_for(lambda: self.W.idle() and len(eng.calls) == 2, what="re-warm")
 
-    def test_whisper_model_without_coreml_is_left_alone(self):
-        eng = self.use(FakeEngine(self.transcribe))
-        shutil.rmtree(self.pk)
-        small = self.models.BY_ID["small.en"]
-        with open(self.models.MODELS_DIR / small.file, "wb") as f:
-            f.truncate(small.size_mb * 1_000_000)
-        self.models.save_settings(whisper_model="small.en")
-        self.W.request()
-        wait_for(lambda: self.W.idle())
-        self.assertEqual(eng.calls, [])
-        self.assertEqual(self.W.status()["state"], "idle")
 
     def test_a_downloaded_model_that_is_not_active_is_warmed_too(self):
         eng = self.use(FakeEngine(self.transcribe))

@@ -69,7 +69,7 @@ COMMITS = {"v1.9.1": "f049fff95a089aa9969deb009cdd4892b3e74916",
 FLUIDAUDIO_URL = "https://github.com/FluidInference/FluidAudio"
 FLUIDAUDIO_COMMIT = "e63b5230ee7d7428848ab17d76a57c6197836684"
 PYINSTALLER = "pyinstaller>=6.10,<7"
-MIN_MACOS = "12.0"
+MIN_MACOS = "14.0"
 ARCH = "arm64"
 
 # In-app updates: Sparkle, pinned by the SHA-256 of its release archive. The

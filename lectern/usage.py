@@ -2,7 +2,7 @@
 
 Everything is measured, never estimated: directories are walked (symlinks are
 not followed, so nothing is counted twice or outside its folder), model files
-are stat()ed, and the notes model's size comes from Ollama. The result is
+are stat()ed. The result is
 cached briefly; the Settings panel is the only caller. The app folder (a big
 Python environment) is walked only once per process, since it does not
 change while the app runs.
@@ -14,7 +14,6 @@ import os
 import shutil
 import threading
 import time
-import urllib.request
 from pathlib import Path
 
 from . import config, models
@@ -63,20 +62,6 @@ def _speech_models() -> tuple[int, int, list[dict]]:
     return own, shared, found
 
 
-def _notes_model() -> dict | None:
-    """Size of the notes model as Ollama stores it (in ~/.ollama), if installed."""
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as r:
-            tags = json.loads(r.read())
-    except Exception:
-        return None
-    want = config.LLM_MODEL if ":" in config.LLM_MODEL else config.LLM_MODEL + ":latest"
-    for m in tags.get("models", []):
-        if m.get("name") == want:
-            return {"name": want, "bytes": int(m.get("size") or 0)}
-    return None
-
-
 def _app_size() -> int:
     """The app folder, minus things counted elsewhere or that are not part of
     the installed app (a developer's benchmark downloads). Lock held."""
@@ -95,7 +80,6 @@ def report(force: bool = False) -> dict:
         lectures = dir_size(config.LECTURES_ROOT, skip=(config.TRASH_DIR,))
         trash = dir_size(config.TRASH_DIR)
         own_models, shared_models, model_list = _speech_models()
-        notes = _notes_model()
         support = dir_size(config.SUPPORT_DIR, skip=(models.MODELS_DIR,))
         app = _app_size()
         disk = shutil.disk_usage(config.LECTURES_ROOT)
@@ -107,8 +91,6 @@ def report(force: bool = False) -> dict:
             {"key": "speech", "label": "Speech models", "bytes": own_models,
              "detail": ", ".join(f"{m['label']} {m['bytes'] / 1e6:.0f} MB"
                                  for m in model_list if not m["shared"]) or "none downloaded"},
-            {"key": "notes", "label": "Notes model", "bytes": notes["bytes"] if notes else 0,
-             "detail": f"{notes['name']}, stored by Ollama" if notes else "not installed"},
             {"key": "app", "label": "App", "bytes": app + support,
              "detail": "program, Python environment, logs and settings"},
         ]

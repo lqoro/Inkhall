@@ -153,8 +153,6 @@ def api_status():
     # A first-run user has no speech model yet; the UI says so up front
     # instead of letting them record a whole lecture that cannot transcribe.
     st["needs_model"] = models.active_path() is None
-    # Someone who already has a model is offered the faster recommended one (Parakeet) once.
-    st["upgrade_model"] = models.upgrade_offer()
     st["version"] = config.VERSION
     # "warming" while the Core ML engine is being prepared once (warmup.py).
     st["warmup"] = warmup.WARMER.status()
@@ -439,29 +437,11 @@ def api_system():
     return jsonify({**models.describe(), "warmup": warmup.WARMER.status()})
 
 
-@app.post("/api/models/select")
-def api_model_select():
-    mid = _json_body().get("id")
-    if mid is not None and not isinstance(mid, str):
-        return jsonify({"error": "unknown model"}), 404
-    if mid is None:                       # clear the choice: back to automatic
-        models.save_settings(whisper_model=None)
-    elif mid not in models.BY_ID:
-        return jsonify({"error": "unknown model"}), 404
-    elif models.installed_path(models.BY_ID[mid]) is None:
-        return jsonify({"error": "that model is not downloaded yet"}), 409
-    else:
-        models.save_settings(whisper_model=mid)
-    warmup.WARMER.request()               # a newly active Core ML model is prepared once
-    return jsonify({**models.describe(), "warmup": warmup.WARMER.status()})
-
-
 @app.post("/api/models/download")
 def api_model_download():
     """Download is always an explicit user action; Inkhall never fetches on its own."""
-    mid = _json_body().get("id", "")
     try:
-        return jsonify(models.DOWNLOADER.start(mid if isinstance(mid, str) else ""))
+        return jsonify(models.DOWNLOADER.start(models.PARAKEET_ID))
     except KeyError:
         return jsonify({"error": "unknown model"}), 404
 

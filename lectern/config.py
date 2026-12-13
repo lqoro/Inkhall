@@ -7,7 +7,7 @@ from . import platform_compat as _pc
 
 APP_NAME = "Inkhall"
 DATA_DIR_NAME = "Lectern"   # the on-disk folder keeps its old name so existing libraries are found
-VERSION = "0.3.3"
+VERSION = "0.3.4"
 
 # --- paths -------------------------------------------------------------
 # TRUTH: plain files, visible in Finder, outlive the app.
@@ -72,18 +72,6 @@ ARCHIVE_MUXER = "ipod"        # what ffmpeg picks for .m4a; must be explicit for
 WARMUP = os.environ.get("LECTERN_WARMUP", "1") != "0"
 WHISPER_BEAM = 1            # greedy; beam search is not worth its cost here
 WHISPER_LANG = "en"
-
-# --- local LLM for study notes ----------------------------------------
-# qwen2.5:3b has 36 layers with only 2 KV heads, so its KV cache costs ~36 KiB
-# per token -- 3x cheaper than llama3.2:3b at the same context. At num_ctx 8192
-# that is ~288 MiB of KV on top of 1.9 GB of weights.
-# Note: Qwen Research License, fine for personal coursework.
-LLM_MODEL = os.environ.get("LECTERN_LLM", "qwen2.5:3b")
-LLM_NUM_CTX = int(os.environ.get("LECTERN_NUM_CTX", "8192"))
-# Kept loaded only between the chunks of one lecture; notes.generate() unloads
-# it explicitly at the end, so 2.3 GB never stays resident on an 8 GB machine.
-LLM_KEEP_ALIVE = "2m"
-
 
 # --- server ------------------------------------------------------------
 # 8465 is taken by the user's existing LocalFlow app.

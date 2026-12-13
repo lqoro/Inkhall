@@ -399,8 +399,7 @@ function renderNotes(doc) {
     const w = document.createElement("p");
     w.className = "note-warn";
     w.textContent = (doc.sections || []).length
-      ? "Written without the language model (" + doc.fallback +
-        "). These are the most important sentences taken straight from the transcript."
+      ? "These are the most important sentences taken straight from the transcript."
       : "No study notes for this recording: " + doc.fallback + ".";
     host.appendChild(w);
   }
@@ -1596,18 +1595,15 @@ $("rvStop").onclick = async () => {
 
 let recWasActive = false, recActive = false, recLectureId = null;
 let lastStopSeen = null;
-let bannerShown = "", bannerRec = null;   // "" | "first" (no model yet) | "upgrade" (a faster model exists)
+let bannerShown = "";   // "" | "first" (the speech model is not downloaded yet)
 async function poll() {
   let s;
   try { s = await api("/api/status"); } catch { return setTimeout(poll, 3000); }
-  let dismissed = null;
-  try { dismissed = localStorage.getItem("dismissUpgrade"); } catch { /* private mode */ }
-  const want = s.needs_model ? "first" : s.upgrade_model && s.upgrade_model !== dismissed ? "upgrade" : "";
+  const want = s.needs_model ? "first" : "";
   if (want !== bannerShown) {
     bannerShown = want;
     $("modelBanner").classList.toggle("hidden", !want);
-    $("modelBannerNo").classList.toggle("hidden", want !== "upgrade");
-    if (want) fillModelBanner(want);
+    if (want) fillModelBanner();
   }
   const pill = $("recPill");
   recActive = !!s.recording;
@@ -1669,7 +1665,7 @@ async function loadSettings() {
   const hw = s.hardware;
   const accel = { metal: "Apple GPU", cuda: "NVIDIA GPU", cpu: "no GPU" }[hw.accelerator] || hw.accelerator;
   $("setHw").textContent = `This computer: ${s.device_label}, ${hw.cpu_cores} cores, ${accel}.`;
-  $("setRec").textContent = `Recommended: ${s.recommended_label}. ${s.recommended_why}`;
+  $("setRec").textContent = s.recommended_why;
   const warm = (s.warmup || {}).state;
   $("setWarm").classList.toggle("hidden", warm !== "warming" && warm !== "waiting");
   $("setWarm").textContent = warm === "warming"
@@ -1682,9 +1678,7 @@ async function loadSettings() {
     const li = el("li", m.id === s.active.id ? "sel" : "");
     const main = el("div", "m-main");
     const name = el("div", "m-name", m.label);
-    if (m.recommended) name.append(el("span", "tag", "recommended"));
     if (m.id === s.active.id) name.append(el("span", "tag", "in use"));
-    if (!m.fits) name.append(el("span", "tag", "may be too heavy here"));
     const eta = m.min_per_hour ? ` About ${m.min_per_hour} min per hour of lecture here.` : "";
     main.append(name, el("div", "m-note", `${m.note} ${mbText(m.size_mb)} download.${eta}`));
     li.append(main);
@@ -1694,18 +1688,13 @@ async function loadSettings() {
       btn.disabled = true;
       li.classList.add("unavailable");
     } else if (m.installed) {
-      btn.textContent = m.id === s.active.id ? "Selected" : "Use this";
-      btn.disabled = m.id === s.active.id;
-      btn.onclick = async () => {
-        try { await jpost("/api/models/select", { id: m.id }); toast("Speech model changed."); }
-        catch (e) { toast(e.message); }
-        loadSettings();
-      };
+      btn.textContent = "Ready";
+      btn.disabled = true;
     } else {
       btn.textContent = `Download ${mbText(m.size_mb)}`;
       btn.disabled = busy;
       btn.onclick = async () => {
-        try { await jpost("/api/models/download", { id: m.id }); } catch (e) { toast(e.message); }
+        try { await jpost("/api/models/download", {}); } catch (e) { toast(e.message); }
         loadSettings();
       };
     }
@@ -1873,47 +1862,18 @@ document.addEventListener("keydown", (e) => {
   stop();
   saveShortcut({ enabled: true, key: m[1] || m[2], mods });
 }, true);
-async function fillModelBanner(kind) {
+async function fillModelBanner() {
   try {
     const sys = await api("/api/system");
-    bannerRec = sys.recommended;
-    const dev = sys.hardware.device || {}, ram = sys.hardware.ram_total_mb;
-    const specs = [dev.chip, ram && `${Math.round(ram / 1024)} GB`].filter(Boolean).join(", ");
-    const what = dev.name ? `this ${dev.name}${specs ? ` (${specs})` : ""}` : "this computer";
-    const label = sys.recommended_label.replace(/\s*\(default\)$/, "");
-    $("modelBannerText").textContent = kind === "upgrade"
-      ? `A faster speech model is available for ${what}: ${label}, ${mbText(sys.recommended_size_mb)}. ` +
-        `Your current model keeps working until it finishes downloading.`
-      : `Before your first lecture, download a speech model. Recommended for ${what}: ` +
-        `${label}, ${mbText(sys.recommended_size_mb)}.`;
-    $("modelBannerGo").textContent = `Download ${label}`;
+    $("modelBannerText").textContent =
+      `Before your first lecture, download Inkhall's speech model (${mbText(sys.recommended_size_mb)}, one time). ` +
+      `It turns the audio into text on this computer.`;
     $("modelBannerGo").classList.remove("hidden");
-    const pick = $("modelBannerPick");
-    pick.replaceChildren();
-    if (kind === "first") {                         // first launch: let them choose what to download
-      for (const m of sys.models.filter((x) => !x.installed && x.fits !== false)) {
-        const eta = m.min_per_hour ? `, about ${m.min_per_hour} min per hour of lecture` : "";
-        const opt = el("option", "", `${m.label.replace(/\s*\(default\)$/, "")} - ${mbText(m.size_mb)}${eta}`);
-        opt.value = m.id;
-        opt.selected = m.id === sys.recommended;
-        pick.append(opt);
-      }
-      const sync = () => { $("modelBannerGo").textContent = "Download"; bannerRec = pick.value; };
-      pick.onchange = sync;
-      sync();
-    }
-    pick.classList.toggle("hidden", !pick.options.length);
   } catch { /* keep the generic text */ }
 }
 $("modelBannerGo").onclick = async () => {
-  if (!bannerRec) return;
-  try { await jpost("/api/models/download", { id: bannerRec }); } catch (e) { return toast(e.message); }
+  try { await jpost("/api/models/download", {}); } catch (e) { return toast(e.message); }
   $("settingsBtn").click();                       // shows the download progress
-};
-$("modelBannerBtn").onclick = () => $("settingsBtn").click();
-$("modelBannerNo").onclick = () => {
-  try { localStorage.setItem("dismissUpgrade", bannerRec); } catch { /* private mode */ }
-  $("modelBanner").classList.add("hidden");
 };
 $("settingsDlg").addEventListener("close", () => clearTimeout(dlTimer));
 $("dlCancel").onclick = async () => { await jpost("/api/models/download/cancel"); setTimeout(loadSettings, 500); };

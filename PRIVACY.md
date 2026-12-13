@@ -5,7 +5,7 @@
 - **No account, no analytics, no telemetry, no ads.** Inkhall does not send
   data to its developer or anyone else.
 - **Everything is processed on your device.** Recording, transcription
-  (whisper.cpp) and study notes (Ollama) all run locally. Audio, transcripts
+  (Parakeet) and study notes all run locally. Audio, transcripts
   and notes are saved as ordinary files in `~/Lectures` and are yours to keep,
   move or delete.
 - **Network use is limited to what you ask for:**

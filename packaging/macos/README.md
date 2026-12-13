@@ -91,8 +91,5 @@ add only what the log or a crash asks for.
 
 - Intel Macs: the build is Apple Silicon only.
 - The UI still opens in the browser; a native window would come later.
-- Study notes still need Ollama installed separately. The default notes
-  model (`qwen2.5:3b`) is research-licensed; swapping it needs a quality
-  check on real lectures first.
 - Updates need the Sparkle framework in `build/macos/src/sparkle-*` (fetched and
   checked against a pinned hash by `build_app.py`). Windows has no update check.

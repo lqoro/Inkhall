@@ -16,7 +16,6 @@ You need [Homebrew](https://brew.sh). Then:
 git clone https://github.com/lqoro/Lectern.git
 cd Inkhall
 ./install.sh            # whisper.cpp, ffmpeg, Python env
-./install.sh --notes    # optional: AI study notes via Ollama (~2 GB, best with 8 GB+ RAM; research-licence model)
 ```
 
 Or download the source zip from the
@@ -106,10 +105,9 @@ loopback-only by default.
   lecture, **Finish & transcribe** processes what you have.
 - **Compresses to AAC** — 14.6 MB per lecture-hour, about 0.7 GB a semester —
   but only after an 8-step verification gate passes.
-- **Writes study notes** with a local `qwen2.5:3b`, plus key terms and
-  exam-style questions. **Clicking a note jumps the audio to where that point
-  was made**, even though the note is a paraphrase that appears nowhere
-  verbatim in the transcript.
+- **Writes study notes** on the device: the key sentences of the lecture,
+  verbatim from the transcript. **Clicking a note jumps the audio to where that
+  sentence was said.**
 
 ## Online lectures: import a recording
 
@@ -151,11 +149,9 @@ The first Parakeet run after install does a one-time Neural Engine compile of
 roughly 25 s. Inkhall does this in the background after the model downloads.
 
 Whisper and the AAC encode run below normal priority so a lecture being
-recorded is never starved. If the notes model would not fit (under 5.5 GB RAM)
-or is too slow (`LECTERN_NOTES_BUDGET_S`, default 30 min), the notes fall back
-to verbatim key sentences instead of failing. Environment overrides:
-`LECTERN_MODEL` (a file), `LECTERN_MODEL_DIR`, `LECTERN_THREADS`,
-`LECTERN_NOTES=auto|llm|extractive`.
+recorded is never starved. Notes are verbatim key sentences from the transcript,
+made on the device. Environment overrides:
+`LECTERN_MODEL` (a file), `LECTERN_MODEL_DIR`, `LECTERN_THREADS`.
 
 ## Windows and Linux (experimental)
 
@@ -218,7 +214,7 @@ lectern/
 │   ├── transcribe.py    whisper.cpp + normalisation to the word contract
 │   ├── hardware.py      RAM / cores / accelerator, whisper thread count
 │   ├── models.py        speech-model catalogue, choice, resumable download
-│   ├── notes.py         study notes via ollama + extractive fallback
+│   ├── notes.py         key-sentence study notes (extractive, on device)
 │   ├── anchor.py        TF-IDF grounding of notes back to timestamps
 │   ├── archive.py       AAC encode + the verification gate
 │   ├── recovery.py      startup salvage + deferred WAV release
@@ -243,11 +239,6 @@ on them. Changing any of these will break something quietly:
   writes every buffer and cuts segments by sample count; `recorder.py` falls
   back to ffmpeg only if the helper cannot be built. Check: a 60 s segment
   must be exactly 1,920,044 bytes.
-- **The notes prompt must contain no subject-matter examples.** It used to
-  show glycolysis/ATP examples; given a near-empty transcript, qwen2.5:3b
-  copied them into history-lecture notes. Notes, terms, quiz and summary are now
-  dropped unless they are made of words the lecture used, and a recording
-  with under 25 distinct content words gets no notes at all.
 - **whisper runs with `-mc 0 -sns`.** With previous-text context, one bad
   window poisons the rest: measured, the default produced one sentence 291
   times from a damaged lecture where `-mc 0 -sns` produced 48 real ones.
@@ -287,8 +278,6 @@ on them. Changing any of these will break something quietly:
   overlap, so counting document frequency across them inflates every term ~6x
   and prunes ordinary vocabulary. The df ceiling is also disabled below 30
   sentences, where stopword statistics are meaningless.
-- `num_ctx` is **constant across every ollama call**. Changing it mid-pipeline
-  evicts and reloads the runner.
 - **Closing the lid used to leave the mic on.** `caffeinate -i` only blocks
   idle sleep, so lid-close slept the Mac with the writer frozen mid-recording,
   and on wake it simply carried on — mic live, battery draining. Now: the
@@ -361,8 +350,7 @@ aid, not a source of truth. Click through to the audio when a detail matters.
 - [`PRIVACY.md`](PRIVACY.md) — Inkhall collects nothing; everything stays on
   your computer.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — licences of the tools
-  and models Inkhall uses. Note that the optional notes model `qwen2.5:3b` is
-  licensed for research and evaluation use only.
+  and models Inkhall uses.
 - [`LICENSE`](LICENSE) — Inkhall is MIT-licensed.
 
 All four are also in the app under **Settings (⚙) ▸ Legal**.

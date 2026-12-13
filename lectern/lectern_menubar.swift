@@ -738,7 +738,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Early installs and Sparkle updates keep the file name Lectern.app. Once, on first launch,
+/// rename our own bundle to Inkhall.app (same folder, only if that name is free) and reopen it
+/// from there, so Finder, the Dock and Spotlight show the new name and Sparkle keeps updating
+/// the app at its new path. Any problem (no write access, read-only disk, a translocated copy,
+/// a clash) leaves everything as it was. Nothing outside the bundle is touched: not
+/// ~/Lectures, not Application Support/Lectern.
+func renameBundleIfNeeded() {
+    let fm = FileManager.default
+    let old = Bundle.main.bundleURL.resolvingSymlinksInPath()
+    guard old.pathExtension == "app", old.lastPathComponent == "Lectern.app",
+          !old.path.contains("/AppTranslocation/"), !old.path.hasPrefix("/Volumes/") else { return }
+    let new = old.deletingLastPathComponent().appendingPathComponent("Inkhall.app")
+    guard !fm.fileExists(atPath: new.path), fm.isWritableFile(atPath: old.deletingLastPathComponent().path) else { return }
+    do { try fm.moveItem(at: old, to: new) } catch { return }
+    let open = Process()
+    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    open.arguments = ["-n", new.path]            // -n: this process still counts as running
+    do { try open.run() } catch { exit(0) }      // renamed but could not reopen: just quit, the user opens it
+    exit(0)
+}
+
 let app = NSApplication.shared
+if isBundled { renameBundleIfNeeded() }
 // Inkhall.app is a normal app with a Dock icon; the developer helper stays menu-bar only.
 app.setActivationPolicy(isBundled ? .regular : .accessory)
 let delegate = AppDelegate()

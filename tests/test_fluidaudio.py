@@ -93,22 +93,6 @@ class RunsParakeet(unittest.TestCase):
         self.assertIn("fluidaudiocli exited 3", str(cm.exception))
         self.assertIn("ANE busy", str(cm.exception))
 
-    def test_failed_parakeet_falls_back_to_an_installed_whisper_model(self):
-        os.environ["FAKE_FAIL"] = "1"
-        small = self.models.BY_ID["small.en"]
-        fake_model(self.models, small)
-        calls = []
-        real = self.transcribe.run_whisper
-        def spy(wav, prefix, *, progress_cb=None, model=None):
-            calls.append(model)
-            if model is None:
-                return real(wav, prefix, progress_cb=progress_cb)
-            Path(str(prefix) + ".json").write_text("{}")
-            return Path(str(prefix) + ".json")
-        self.transcribe.run_whisper = spy
-        out, used = self.transcribe.run_with_fallback(self.wav, Path(self.tmp) / "w.raw")
-        self.assertEqual(used, "small.en")
-        self.assertEqual(calls[1], self.models.installed_path(small))
 
     def test_no_fallback_without_a_whisper_model(self):
         os.environ["FAKE_FAIL"] = "1"
@@ -128,20 +112,6 @@ class RunsParakeet(unittest.TestCase):
         self.assertIn("fluidaudiocli is not installed", msg)
         self.assertNotIn("brew install whisper-cpp", msg)           # that hint is for whisper-cli
 
-    def test_missing_engine_falls_back_once(self):
-        self.transcribe.config.FLUIDAUDIO_CLI = str(Path(self.tmp) / "gone" / "fluidaudiocli")
-        fake_model(self.models, self.models.BY_ID["small.en"])
-        calls = []
-        real = self.transcribe.run_whisper
-        def spy(wav, prefix, *, progress_cb=None, model=None):
-            calls.append(model)
-            if model is None:
-                return real(wav, prefix, progress_cb=progress_cb)
-            raise self.transcribe.TranscriptionError("whisper-cli exited 1")
-        self.transcribe.run_whisper = spy
-        with self.assertRaises(self.transcribe.TranscriptionError):
-            self.transcribe.run_with_fallback(self.wav, Path(self.tmp) / "w.raw")
-        self.assertEqual(len(calls), 2)                              # one try each, no loop
 
     def test_unexpected_json_shape_is_a_clear_error(self):
         src, dst = Path(self.tmp) / "x.json", Path(self.tmp) / "y.json"
@@ -150,25 +120,6 @@ class RunsParakeet(unittest.TestCase):
             self.transcribe._fluidaudio_to_whisper_json(src, dst)
 
 
-class UpgradeOffer(unittest.TestCase):
-    def test_offered_only_to_someone_with_another_model(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            m = fresh_modules(tmp, LECTERN_MODEL_DIR=str(Path(tmp) / "models"))
-            m.LEGACY_DIR = m.BENCH_DIR = Path(tmp) / "none"
-            q4 = m.BY_ID["large-v3-turbo-q4_0"]
-            m._recommended = lambda: q4
-            self.assertIsNone(m.upgrade_offer())                    # nothing installed: first-run banner instead
-            fake_model(m, m.BY_ID["small.en"])
-            self.assertEqual(m.upgrade_offer(), q4.id)
-            (m.MODELS_DIR / q4.file).write_bytes(b"x")              # the file alone is not the bundle
-            self.assertEqual(m.upgrade_offer(), q4.id)
-            enc = m.MODELS_DIR / "ggml-large-v3-turbo-encoder.mlmodelc"
-            enc.mkdir()
-            (enc / "model.mil").write_text("x")
-            self.assertIsNone(m.upgrade_offer())                    # already has both parts
-            m._recommended = lambda: m.BY_ID["large-v3-turbo-q5_0"]
-            (enc / "model.mil").unlink()
-            self.assertIsNone(m.upgrade_offer())                    # recommendation is an ordinary file
 
 
 def zip_bytes(files, folder="parakeet-tdt-0.6b-v3-coreml"):
@@ -227,22 +178,7 @@ class DownloadsParakeet(unittest.TestCase):
         self.assertFalse((m.MODELS_DIR.parent / "evil.txt").exists())
         self.assertIsNone(m.installed_path(pk))
 
-    def test_q4_bundle_puts_the_file_and_encoder_side_by_side(self):
-        # whisper.cpp finds the encoder by name next to the model, so both must land at the top level.
-        enc = "ggml-large-v3-turbo-encoder.mlmodelc"
-        m, q4 = self.run_download(zip_bytes({"ggml-large-v3-turbo-q4_0.bin": "b" * 100,
-                                             f"{enc}/model.mil": "m", f"{enc}/weights/weight.bin": "w"},
-                                            folder=None), "large-v3-turbo-q4_0")
-        self.assertEqual(m.DOWNLOADER.status().get("error"), "")
-        self.assertEqual(m.installed_path(q4), m.MODELS_DIR / q4.file)
-        self.assertTrue((m.MODELS_DIR / enc / "weights" / "weight.bin").is_file())
-        self.assertEqual(sorted(p.name for p in m.MODELS_DIR.iterdir()), [enc, q4.file])
 
-    def test_q4_bundle_without_the_encoder_is_not_installed(self):
-        m, q4 = self.run_download(zip_bytes({"ggml-large-v3-turbo-q4_0.bin": "b" * 100}, folder=None),
-                                  "large-v3-turbo-q4_0")
-        self.assertIn("missing files", m.DOWNLOADER.status()["error"])
-        self.assertIsNone(m.installed_path(q4))
 
 
 if __name__ == "__main__":

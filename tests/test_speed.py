@@ -1,6 +1,6 @@
 """Everyday speed without weaker safety: pipeline order and locks, preflight
 reuse, startup caches, request-path caches, and the small leak/log fixes.
-No microphone, whisper, ollama or network.   Run: python -m unittest discover -s tests"""
+No microphone, whisper, network.   Run: python -m unittest discover -s tests"""
 import gc, importlib, json, os, shutil, subprocess, sys, tempfile, threading, time, unittest, warnings, wave
 from pathlib import Path
 from unittest import mock
@@ -537,21 +537,6 @@ class MoveSweeper(Base):
         self.assertFalse(w.is_set())
 
 
-class StorageReport(Base):
-    def test_app_folder_is_walked_once(self):
-        usage = importlib.import_module("lectern.usage")
-        walked = []
-        real = usage.dir_size
-
-        def dir_size(path, **kw):
-            walked.append(Path(path))
-            return real(path, **kw) if Path(path) != usage.REPO_DIR else 1234
-        with mock.patch.object(usage, "dir_size", dir_size), \
-             mock.patch.object(usage, "_notes_model", lambda: None):
-            a = usage.report(force=True)
-            b = usage.report(force=True)
-        self.assertEqual(walked.count(usage.REPO_DIR), 1)
-        self.assertEqual([p["key"] for p in a["parts"]], [p["key"] for p in b["parts"]])
 
 
 # ------------------------------------------------------------ small fixes

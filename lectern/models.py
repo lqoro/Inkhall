@@ -91,35 +91,8 @@ class Model:
         return not self.file.endswith(".bin")
 
 
-# large-v3-turbo-q4_0-coreml.zip: the q4_0 file (474 MB) plus the CoreML encoder folder (1.27 GB).
-Q4_ZIP_MB = 1586
-Q4_ZIP_SHA256 = "4d88d390ebf3766d6ffcb5a1a7447b5d813459c615968480fefa99239f37bcd7"
-
-# Ordered best-quality first. Measured 2026-10-26 on an M1:
-# the q5_1 builds of tiny/base/small are ~60% smaller, 15-25% faster and use
-# 30-45% less RAM than the full-precision files, with no loss on the
-# agreement measure, so they are what Inkhall downloads. CPU-only speeds on
-# the M1's CPU: tiny 74x, base 30x, small 10x, turbo 3.1x, large 1.2x real time.
+# Inkhall ships ONE speech model: NVIDIA Parakeet TDT 0.6B v3.
 CATALOG: tuple[Model, ...] = (
-    Model("large-v3-q5_0", "ggml-large-v3-q5_0.bin", 1081, 1507, 5,
-          "Most accurate", "Slowest. Needs a strong machine with 16 GB or more.",
-          xrt_gpu=6.1, xrt_cpu=1.2,
-          sha256="d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"),
-    # The same turbo model in 4-bit, with its CoreML encoder beside it so whisper.cpp runs the
-    # encoder on the Neural Engine. Measured on an M4 (10 min of speech): 16.5 s against 28.0 s for
-    # the q5_0 file on Metal, 0.75 GB RAM; word agreement with the f16 model 99.5% (q5_0: 99.3%).
-    # Both files are made by us (whisper-quantize, Core ML conversion), so they are hosted as one zip.
-    Model("large-v3-turbo-q4_0", "ggml-large-v3-turbo-q4_0.bin", Q4_ZIP_MB, 760, 4,
-          "Balanced", "Near-large accuracy, about 1.7 times faster than the compatible model "
-          "below. Uses the Neural Engine of Apple chips.",
-          xrt_gpu=15.3, apple_only=True,
-          asset="large-v3-turbo-q4_0-coreml.zip",
-          required=("ggml-large-v3-turbo-q4_0.bin", "ggml-large-v3-turbo-encoder.mlmodelc/model.mil"),
-          sha256=Q4_ZIP_SHA256),
-    Model("large-v3-turbo-q5_0", "ggml-large-v3-turbo-q5_0.bin", 574, 736, 4,
-          "Balanced (compatible)", "Same accuracy, smaller download, works on every computer.",
-          xrt_gpu=9.0, xrt_cpu=3.1,
-          sha256="394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
     # NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), CoreML conversion by FluidInference, run by
     # bin/fluidaudiocli on the Neural Engine. Apple Silicon and macOS 14+ only. Recommended there
     # when the engine is on disk (see recommend()). Measured 2026-11-11, 10 min of lecture, warm:
@@ -132,18 +105,6 @@ CATALOG: tuple[Model, ...] = (
           required=("parakeet-tdt-0.6b-v3-coreml/config.json",),
           apple_only=True, min_macos=14,
           sha256="dc345e55f08452b3cdefd23602b32f906322a6d95387249fafb5a97fd51a853b"),
-    Model("small.en", "ggml-small.en-q5_1.bin", 190, 382, 3,
-          "Light", "Good for older or low-memory computers. English only.",
-          alts=(("ggml-small.en.bin", 488),), xrt_gpu=23.2, xrt_cpu=10.4,
-          sha256="bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"),
-    Model("base.en", "ggml-base.en-q5_1.bin", 60, 208, 2,
-          "Very light", "Fast on weak machines; more mistakes. English only.",
-          alts=(("ggml-base.en.bin", 148),), xrt_gpu=57.2, xrt_cpu=29.8,
-          sha256="4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"),
-    Model("tiny.en", "ggml-tiny.en-q5_1.bin", 32, 185, 1,
-          "Minimal", "For very old machines. Expect many mistakes. English only.",
-          alts=(("ggml-tiny.en.bin", 78),), xrt_gpu=72.9, xrt_cpu=73.7,
-          sha256="c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b"),
 )
 BY_ID = {m.id: m for m in CATALOG}
 PARAKEET_ID = "parakeet-tdt-0.6b-v3-coreml"
@@ -232,32 +193,8 @@ def fluidaudio_present() -> bool:
 
 
 def recommend(hw: dict | None = None) -> Model:
-    """Parakeet on an Apple chip with macOS 14+ when its engine is there; Whisper otherwise."""
-    hw = hw or hardware.snapshot()
-    pk = BY_ID[PARAKEET_ID]
-    if available(pk, hw) and fluidaudio_present():
-        return pk
-    return recommend_whisper(hw)
-
-
-def recommend_whisper(hw: dict) -> Model:
-    """The Whisper model that suits this machine; also the fallback when Parakeet cannot run."""
-    ram_gb = effective_mb(hw) / 1024
-    accel = hw.get("accelerator") or "cpu"
-    cores = hw.get("cpu_cores") or 2
-    if accel != "cpu":
-        if ram_gb >= 8:
-            return BY_ID["large-v3-turbo-q4_0" if accel == "metal" else "large-v3-turbo-q5_0"]
-        return BY_ID["small.en"]
-    # CPU only. Turbo ran at 3.1x real time on the M1's CPU (an hour of
-    # lecture in ~20 min); an older CPU is slower, so only a big one gets it.
-    if ram_gb >= 16 and cores >= 8:
-        return BY_ID["large-v3-turbo-q5_0"]
-    if ram_gb >= 8 and cores >= 6:
-        return BY_ID["small.en"]
-    if ram_gb >= 4:
-        return BY_ID["base.en"]
-    return BY_ID["tiny.en"]
+    """The one model."""
+    return BY_ID[PARAKEET_ID]
 
 
 # Real lectures ran slower than the 5-minute benchmark (a loaded machine,
@@ -292,73 +229,21 @@ def device_label(hw: dict) -> str:
 
 def recommend_why(m: Model, hw: dict) -> str:
     """One sentence on why `m` suits this machine."""
-    ram_gb = round((hw.get("ram_total_mb") or 0) / 1024)
-    cores = hw.get("cpu_cores") or 0
     mins = minutes_per_hour(m, hw)
     took = f" An hour of lecture should take about {mins} min to transcribe." if mins else ""
-    if m.id == PARAKEET_ID:
-        base = ("Apple chip with macOS 14 or later: Parakeet runs on the Neural Engine and is several "
-                "times faster than Whisper, though slightly less accurate. It covers 25 European "
-                "languages, English included. Whisper models stay available if you prefer them.")
-    elif hw.get("accelerator") == "metal":
-        base = (f"Apple chip with {ram_gb} GB: enough for the balanced model, which uses the Neural Engine."
-                if m.id == "large-v3-turbo-q4_0" else
-                f"Apple chip with {ram_gb} GB: enough for the balanced model, which runs on the GPU."
-                if m.id == "large-v3-turbo-q5_0" else
-                f"Apple chip with {ram_gb} GB: a lighter model leaves memory for your other apps.")
-    elif m.id == "large-v3-turbo-q5_0":
-        base = f"{cores} CPU cores and {ram_gb} GB: strong enough for the balanced model without a GPU."
-    else:
-        base = (f"No supported GPU, {cores} CPU cores and {ram_gb} GB: "
-                f"the {m.label.lower()} model keeps transcription reasonably quick.")
-    if hw.get("os") == "Windows":
-        base += " Windows needs about twice the memory a Mac does for the same model."
-    return base + took
+    return ("Parakeet runs on the Neural Engine of your Apple chip and covers 25 European "
+            "languages, English included." + took)
 
 
 def active() -> tuple[Path | None, Model | None, str]:
-    """The model file to transcribe with, plus why it was chosen.
-
-    Order: LECTERN_MODEL (an explicit file) -> the user's saved choice ->
-    the recommended model if installed -> the recommended Whisper model if installed (so a user
-    who has not downloaded Parakeet keeps the model they had) -> the best installed model that
-    fits this machine -> the smallest installed model. None if nothing is installed.
-    """
+    """The model to transcribe with, plus why. LECTERN_MODEL (a file) is for developers."""
     env = os.environ.get("LECTERN_MODEL")
     if env:
         return Path(env), None, "LECTERN_MODEL"
-    chosen = BY_ID.get(load_settings().get("whisper_model", ""))
-    if chosen and (p := installed_path(chosen)):
-        return p, chosen, "your choice"
-    hw = hardware.snapshot()
-    rec = recommend(hw)
-    if p := installed_path(rec):
-        return p, rec, "recommended for this computer"
-    if p := installed_path(wrec := recommend_whisper(hw)):
-        return p, wrec, "recommended for this computer"
-    have = installed()
-    ok = [m for m in have if fits(m, effective_mb(hw) * 2**20 or None)]
-    if ok:
-        m = ok[0]
-        return installed_path(m), m, "best installed model that fits this computer"
-    if have:
-        m = have[-1]
-        return installed_path(m), m, "only model installed"
+    m = BY_ID[PARAKEET_ID]
+    if p := installed_path(m):
+        return p, m, "the Inkhall speech model"
     return None, None, "none installed"
-
-
-@functools.lru_cache(maxsize=1)
-def _recommended() -> Model:                 # the hardware does not change while the app runs
-    return recommend()
-
-
-def upgrade_offer() -> str | None:
-    """Id of the recommended model when it is a hosted download (not what an older Inkhall fetched)
-    that this computer does not have yet, and some other model is installed. None otherwise."""
-    rec = _recommended()
-    if rec.asset and installed_path(rec) is None and installed():
-        return rec.id
-    return None
 
 
 def active_path() -> Path | None:
