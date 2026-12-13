@@ -54,6 +54,6 @@ statement.
 ## Changes and contact
 
 If this policy changes, the new version will be in this file with a new date.
-Questions: [open an issue](https://github.com/lqoro/Lectern/issues).
+Questions: [open an issue](https://github.com/lqoro/Inkhall/issues).
 
 Last updated 2026-10-30.

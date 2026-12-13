@@ -103,4 +103,4 @@ an independent project and is not affiliated with or endorsed by any of them, or
 by any school or university.
 
 Licence details were checked on 2026-10-30. If you spot an error, please
-[open an issue](https://github.com/lqoro/Lectern/issues/new?template=bug.yml).
+[open an issue](https://github.com/lqoro/Inkhall/issues/new?template=bug.yml).

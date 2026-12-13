@@ -118,10 +118,6 @@ def boot_seconds(*, fresh: bool = False) -> int:
 _LECTURE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
-# Every id is created_at + slugify() (+ "-n"): letters, digits, "_" and "-".
-_LECTURE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
-
-
 def slugify(title: str, maxlen: int = 48) -> str:
     s = unicodedata.normalize("NFKD", title or "").encode("ascii", "ignore").decode()
     s = _SLUG_STRIP.sub("-", s.lower()).strip("-")

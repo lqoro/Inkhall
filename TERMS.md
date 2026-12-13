@@ -52,7 +52,7 @@ Inkhall bundles or relies on software and models with their own licences; see
 Builds marked beta (including the Windows version) are early and less tested.
 Until the Mac app is notarized by Apple, macOS asks you to confirm before it
 opens. Download Inkhall only from the official GitHub releases page
-(https://github.com/lqoro/Lectern/releases) or the Inkhall website, and check
+(https://github.com/lqoro/Inkhall/releases) or the Inkhall website, and check
 the SHA-256 checksums listed with each release.
 
 ## 6. Donations

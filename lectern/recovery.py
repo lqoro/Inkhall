@@ -184,12 +184,6 @@ def run_startup_recovery(submit, submit_import=None,
     is_running: a job a user started meanwhile owns its lecture; leave it.
     submit_notes: requeue only the notes of a lecture whose audio is archived."""
     from .recorder import self_pause_reason
-    for lec in Lecture.all():
-        try:
-            if finish_released(lec):
-                log.warning("finished the interrupted last step of %s", lec.id)
-        except Exception:
-            log.exception("could not finish %s", lec.id)
     done = []
     for lec in Lecture.all():
         if is_running(lec.id):

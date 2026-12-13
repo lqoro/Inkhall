@@ -13,13 +13,13 @@ signed `.app` yet.
 You need [Homebrew](https://brew.sh). Then:
 
 ```bash
-git clone https://github.com/lqoro/Lectern.git
+git clone https://github.com/lqoro/Inkhall.git
 cd Inkhall
 ./install.sh            # whisper.cpp, ffmpeg, Python env
 ```
 
 Or download the source zip from the
-[latest release](https://github.com/lqoro/Lectern/releases/latest), unzip it,
+[latest release](https://github.com/lqoro/Inkhall/releases/latest), unzip it,
 and run `./install.sh` inside the folder. If macOS blocks a script, right-click
 it ▸ **Open**.
 
@@ -171,9 +171,9 @@ You also need `ffmpeg` and `whisper-cli` (whisper.cpp) on your PATH, or set
 `LECTERN_CAPTURE=python` to try the portable recorder on a Mac.
 
 **Windows beta zip.** `python3 packaging/build_windows.py` (runs on any OS)
-builds `dist/Lectern-<version>-windows-x64-beta.zip`: Python, every dependency,
+builds `dist/Inkhall-<version>-windows-x64-beta.zip`: Python, every dependency,
 ffmpeg, whisper.cpp and the MSVC runtime in one folder. Unzip and double-click
-`Lectern.bat`; nothing else to install. CI builds the same zip on Windows and
+`Inkhall.bat`; nothing else to install. CI builds the same zip on Windows and
 runs `packaging/smoke_windows.ps1`, which speaks a short lecture with Windows'
 own voice, imports it and checks the transcript, export and archive.
 
@@ -343,10 +343,10 @@ aid, not a source of truth. Click through to the audio when a detail matters.
 
 ## Help, bugs and ideas
 
-- **Bug?** [Open a bug report](https://github.com/lqoro/Lectern/issues/new?template=bug.yml).
+- **Bug?** [Open a bug report](https://github.com/lqoro/Inkhall/issues/new?template=bug.yml).
   Settings (⚙) ▸ **Copy diagnostics** puts system details (no lecture content)
   on your clipboard to paste in. Nothing is ever sent automatically.
-- **Idea?** [Request a feature](https://github.com/lqoro/Lectern/issues/new?template=feature.yml).
+- **Idea?** [Request a feature](https://github.com/lqoro/Inkhall/issues/new?template=feature.yml).
 - Pull requests welcome. Run the tests with `python -m unittest discover -s tests`.
 
 ## Legal
