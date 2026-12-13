@@ -1,7 +1,8 @@
 # End-to-end check of the unzipped Windows beta on a real Windows machine (CI or a PC).
 #   powershell -ExecutionPolicy Bypass -File smoke_windows.ps1 -App <unzipped folder>
-# Speaks a short lecture with Windows' own voice, imports it, and requires a
-# transcript with the right words, notes, a Markdown export and an archive.
+# Downloads the speech model through the app's own button, speaks a short lecture
+# with Windows' own voice, imports it, and requires a transcript with the right
+# words, notes, a Markdown export and an archive.
 param([Parameter(Mandatory)] [string] $App, [int] $Port = 8477)
 $ErrorActionPreference = "Stop"
 $App = (Resolve-Path $App).Path
@@ -18,16 +19,10 @@ Step "bundled tools start"
 $ver = & "$bin\ffmpeg.exe" -hide_banner -version
 if ($LASTEXITCODE -ne 0) { Fail "ffmpeg.exe did not run" }
 $ver | Select-Object -First 1
-& "$bin\whisper-cli.exe" --help *> "$work\whisper-help.txt"
-if ($LASTEXITCODE -ne 0) { Get-Content "$work\whisper-help.txt" -Tail 20; Fail "whisper-cli.exe did not run (missing DLL?)" }
 
 Step "bundled Python imports every dependency"
-& $py -c "import lectern, flask, waitress, numpy, psutil, sounddevice; print('python ok', lectern.__file__); print(len(sounddevice.query_devices()), 'audio devices')"
+& $py -c "import lectern, flask, waitress, numpy, psutil, sounddevice, sherpa_onnx; print('python ok', lectern.__file__); print(len(sounddevice.query_devices()), 'audio devices')"
 if ($LASTEXITCODE -ne 0) { Fail "bundled Python could not import the app" }
-
-Step "speech model (tiny.en)"
-$model = Join-Path $work "ggml-tiny.en.bin"
-Invoke-WebRequest "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin" -OutFile $model
 
 Step "a spoken test lecture"
 Add-Type -AssemblyName System.Speech
@@ -39,7 +34,7 @@ $tts.Dispose()
 
 Step "start Inkhall"
 $env:LECTERN_ROOT = "$work\Lectures"; $env:LECTERN_SUPPORT = "$work\support"
-$env:LECTERN_BIN_DIR = $bin; $env:LECTERN_MODEL = $model; $env:LECTERN_NOTES = "extractive"
+$env:LECTERN_BIN_DIR = $bin
 $env:LECTERN_PORT = "$Port"
 $server = Start-Process $py -ArgumentList "-m", "lectern" -WorkingDirectory $App -PassThru -NoNewWindow `
   -RedirectStandardOutput "$work\server.out" -RedirectStandardError "$work\server.err"
@@ -47,8 +42,24 @@ $base = "http://127.0.0.1:$Port"
 $up = $false
 foreach ($i in 1..60) { try { Invoke-RestMethod "$base/api/status" | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
 if (-not $up) { Fail "server did not answer on $base" }
-$status = Invoke-RestMethod "$base/api/status"
-if ($status.needs_model) { Fail "server does not see the speech model" }
+
+Step "download the speech model, as a person would in Settings"
+if (-not (Invoke-RestMethod "$base/api/status").needs_model) { Fail "a fresh install should ask for the speech model" }
+$sys = Invoke-RestMethod "$base/api/system"
+if ($sys.model.id -ne "parakeet-tdt-0.6b-v3") { Fail "unexpected speech model '$($sys.model.id)'" }
+Invoke-RestMethod -Method Post "$base/api/models/download" -ContentType "application/json" -Body "{}" | Out-Null
+$dl = $null
+foreach ($i in 1..450) {
+  $dl = (Invoke-RestMethod "$base/api/system").download
+  if (-not $dl.running) { break }
+  Start-Sleep 2
+}
+if ($dl.running) { Fail "speech model download did not finish in 15 minutes" }
+if ($dl.error) { Fail "speech model download failed: $($dl.error)" }
+if ((Invoke-RestMethod "$base/api/status").needs_model) { Fail "server does not see the downloaded speech model" }
+$sys = Invoke-RestMethod "$base/api/system"
+if (-not $sys.model.installed -or $sys.active.id -ne $sys.model.id) { Fail "the downloaded model is not the one in use" }
+Write-Host "speech model ok: $($sys.active.id) in $($sys.active.file)"
 
 Step "the new name, where a person sees it"
 if ((Split-Path $App -Leaf) -notlike "Inkhall-*") { Fail "the unzipped folder is not named Inkhall-..." }

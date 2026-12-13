@@ -27,8 +27,7 @@ LOG_DIR = SUPPORT_DIR / "logs"
 # --- binaries ----------------------------------------------------------
 FFMPEG = _pc.find_binary("ffmpeg", "LECTERN_FFMPEG", ("/opt/homebrew/bin/ffmpeg",))
 FFPROBE = _pc.find_binary("ffprobe", "LECTERN_FFPROBE", ("/opt/homebrew/bin/ffprobe",))
-WHISPER_CLI = _pc.find_binary("whisper-cli", "LECTERN_WHISPER", ("/opt/homebrew/bin/whisper-cli",))
-# The speech model is chosen at run time by models.active(); see models.py.
+# The one speech model (Parakeet) is found by models.active(); see models.py.
 
 # Native capture helper (see lectern_capture.swift for why ffmpeg's
 # avfoundation input is no longer used to record). Built from source on first
@@ -37,7 +36,7 @@ CAPTURE_SRC = Path(__file__).with_name("lectern_capture.swift")
 CAPTURE_BIN = SUPPORT_DIR / "bin" / "lectern-capture"
 
 # --- audio -------------------------------------------------------------
-SAMPLE_RATE = 16000          # whisper's native rate; no resample anywhere
+SAMPLE_RATE = 16000          # the speech model's native rate; no resample anywhere
 CHANNELS = 1
 SAMPLE_WIDTH = 2             # pcm_s16le
 BYTES_PER_SEC = SAMPLE_RATE * CHANNELS * SAMPLE_WIDTH   # 32000
@@ -58,24 +57,7 @@ ARCHIVE_EXT = "m4a"
 ARCHIVE_MUXER = "ipod"        # what ffmpeg picks for .m4a; must be explicit for .part
 
 # --- transcription -----------------------------------------------------
-# No -dtw: whisper.cpp 1.9.1 defaults flash_attn=true, which silently disables
-# DTW (every t_dtw comes back -1). No -ml 1 -sow: -ojf alone already emits
-# per-token ms offsets inside readable sentence segments. No --vad: output_json
-# reads raw token structs that are never remapped to the original timeline.
-# Thread count is chosen at run time by hardware.whisper_threads().
-WHISPER_BEAM = 1             # greedy; beam search is not worth its cost here
-WHISPER_LANG = "en"
-
-# --- local LLM for study notes ----------------------------------------
-# qwen2.5:3b has 36 layers with only 2 KV heads, so its KV cache costs ~36 KiB
-# per token -- 3x cheaper than llama3.2:3b at the same context. At num_ctx 8192
-# that is ~288 MiB of KV on top of 1.9 GB of weights.
-# Note: Qwen Research License, fine for personal coursework.
-LLM_MODEL = os.environ.get("LECTERN_LLM", "qwen2.5:3b")
-LLM_NUM_CTX = int(os.environ.get("LECTERN_NUM_CTX", "8192"))
-# Kept loaded only between the chunks of one lecture; notes.generate() unloads
-# it explicitly at the end, so 2.3 GB never stays resident on an 8 GB machine.
-LLM_KEEP_ALIVE = "2m"
+# Thread count is chosen at run time by hardware.asr_threads().
 
 
 # --- server ------------------------------------------------------------

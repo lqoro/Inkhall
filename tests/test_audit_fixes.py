@@ -127,15 +127,16 @@ class Recovery(Base):
 class ModelChecksum(Base):
     def test_a_damaged_download_is_not_installed(self):
         models = importlib.import_module("lectern.models")
-        p = Path(self.tmp) / "m.bin.part"
-        p.write_bytes(b"lmgg" + b"\0" * (1_000_000 - 4))
+        p = Path(self.tmp) / "m.tar.bz2.part"
+        p.write_bytes(b"BZh9" + b"\0" * 996)
         good = models._sha256(p)
-        m = models.Model("t", "m.bin", 1, 1, 1, "t", "t", sha256="0" * 64)
+        m = lambda sha: models.Model("t", "t-dir", "http://x", 1000, sha, 1, 1, "T", 1.0)
         with self.assertRaises(models.DownloadError):
-            models._check_model_file(p, m)
+            models._check_archive(p, m("0" * 64))
         self.assertFalse(p.exists())
-        p.write_bytes(b"lmgg" + b"\0" * (1_000_000 - 4))
-        models._check_model_file(p, models.Model("t", "m.bin", 1, 1, 1, "t", "t", sha256=good))
+        p.write_bytes(b"BZh9" + b"\0" * 996)
+        models._check_archive(p, m(good))
+        self.assertTrue(p.exists())
 
 
 class OneServer(Base):
@@ -152,11 +153,10 @@ class OneServer(Base):
 class Normalize(Base):
     def test_tokens_become_words_with_times(self):
         transcribe = importlib.import_module("lectern.transcribe")
-        raw = Path(self.tmp) / "w.json"
-        tok = lambda text, a, b: {"text": text, "offsets": {"from": a, "to": b}, "p": 0.9}
-        raw.write_text(json.dumps({"transcription": [{"tokens": [
-            tok("[_BEG_]", 0, 0), tok(" Mito", 0, 300), tok("chondria", 300, 700),
-            tok(" are", 700, 900), tok(" small", 900, 1300), tok(".", 1300, 1350)]}]}))
+        raw = Path(self.tmp) / "speech.raw.json"
+        raw.write_text(json.dumps({"tokens": [" Mito", "chondria", " are", " small", "."],
+                                   "t0": [0, 300, 700, 900, 1300],
+                                   "t1": [300, 700, 900, 1300, 1350]}))
         doc = transcribe.normalize(raw, 2000)
         self.assertEqual(doc["words"]["w"], ["Mitochondria", "are", "small."])
         self.assertEqual(doc["words"]["t0"][0], 0)

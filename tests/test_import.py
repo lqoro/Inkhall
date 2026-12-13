@@ -1,5 +1,5 @@
 """File import: extraction, rejection, upload endpoint, restart recovery.
-Needs ffmpeg/ffprobe; no microphone, whisper or network.
+Needs ffmpeg/ffprobe; no microphone, speech model or network.
 Run: python -m unittest discover -s tests"""
 import importlib, io, json, os, shutil, subprocess, sys, tempfile, unittest, wave
 from pathlib import Path

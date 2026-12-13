@@ -59,8 +59,8 @@ def build_markdown(lec: Lecture) -> str | None:
         if notes.get("summary"):
             out += ["## Summary", "", _one_line(notes["summary"]), ""]
         if notes.get("fallback") and notes.get("sections"):
-            out += ["> These notes were pulled straight from the transcript "
-                    "(no language model was available).", ""]
+            out += ["> These notes are key lines taken word for word from the "
+                    "transcript.", ""]
         for sec in notes.get("sections") or []:
             out += [f"## {_one_line(sec.get('heading'))}", ""]
             for b in sec.get("bullets") or []:
@@ -99,6 +99,6 @@ def build_markdown(lec: Lecture) -> str | None:
             out += [f"**[{_clock(start)}]** " + " ".join(para), ""]
 
     out += ["---", "*Exported from Inkhall. Timestamps match the recording; "
-            "notes written by a small language model can contain mistakes, "
+            "an automatic transcript can mishear words, "
             "so check anything important against the audio.*", ""]
     return "\n".join(out)

@@ -236,6 +236,7 @@ _DELETABLE_GLOBS = ("seg-*.wav",)
 _DELETABLE_NAMES = ("master.wav", "master.wav.part", "concat.manifest.json",
                     "import-source", "import-source.part", "import.wav.part",
                     "import.stderr.log",
+                    "speech.raw.json", "speech.raw.tmp",
                     "whisper.raw.json", "whisper.stderr.log", "record.stderr.log",
                     "recording.json", "stage", ".metadata_never_index",
                     "STOP")             # the portable writer's stop request

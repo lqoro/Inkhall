@@ -15,8 +15,7 @@ You need [Homebrew](https://brew.sh). Then:
 ```bash
 git clone https://github.com/lqoro/Inkhall.git
 cd Inkhall
-./install.sh            # whisper.cpp, ffmpeg, Python env
-./install.sh --notes    # optional: AI study notes via Ollama (~2 GB, best with 8 GB+ RAM; research-licence model)
+./install.sh            # ffmpeg, Python env (with the speech engine)
 ```
 
 Or download the source zip from the
@@ -24,9 +23,9 @@ Or download the source zip from the
 and run `./install.sh` inside the folder. If macOS blocks a script, right-click
 it ▸ **Open**.
 
-On first launch open **Settings (⚙)** and download the speech model it
-recommends for your computer (32 MB – 1 GB). Nothing is downloaded until you
-press that button. The microphone helper is compiled on first start with the
+On first launch open **Settings (⚙)** and download the speech model
+(Parakeet, 487 MB, one time). Nothing is downloaded until you press that
+button. The microphone helper is compiled on first start with the
 Xcode Command Line Tools that Homebrew installs; macOS will ask for microphone
 permission the first time you record.
 
@@ -79,8 +78,9 @@ loopback-only by default.
 - Records from the built-in microphone, straight to disk, in 60-second chunks,
   through a small native helper (`lectern_capture.swift`, built automatically on
   first start) that keeps every sample.
-- Transcribes on the M1 GPU with whisper.cpp at roughly **7× real time** —
-  a 50-minute lecture takes about 7 minutes.
+- Transcribes on the device with one speech model, NVIDIA's Parakeet TDT 0.6B v3
+  (25 European languages, English included), run by sherpa-onnx. Measured on an
+  Apple Silicon Mac: a 167-second test lecture in under 6 seconds.
 - **Click any word in the transcript and the audio jumps to that moment.**
   Measured accuracy: 0 ms (playback starts 150 ms early on purpose, so you do
   not miss the first syllable of the word you clicked).
@@ -97,10 +97,9 @@ loopback-only by default.
   lecture, **Finish & transcribe** processes what you have.
 - **Compresses to AAC** — 14.6 MB per lecture-hour, about 0.7 GB a semester —
   but only after an 8-step verification gate passes.
-- **Writes study notes** with a local `qwen2.5:3b`, plus key terms and
-  exam-style questions. **Clicking a note jumps the audio to where that point
-  was made**, even though the note is a paraphrase that appears nowhere
-  verbatim in the transcript.
+- **Writes study notes** on the device: the key sentences of the lecture,
+  verbatim from the transcript. **Clicking a note jumps the audio to where that
+  sentence was said.**
 
 ## Online lectures: import a recording
 
@@ -113,22 +112,20 @@ files once the archive verifies). Several files can be imported at once and are
 processed in order. Check your school's or platform's policy before downloading
 course videos.
 
-## Speech models and weak computers
+## The speech model
 
-Inkhall picks a speech model to suit the machine (`GET /api/system`): the
-default `large-v3-turbo-q5_0` on Apple Silicon with 8 GB or more, `small.en` /
-`base.en` / `tiny.en` on CPU-only or low-memory machines. Models are looked up in
-`<support dir>/models/`, then the legacy `~/.localflow/models/`. Download one
-with `POST /api/models/download {"id": "base.en"}` (only ever on request) and
-choose it with `POST /api/models/select`. The CPU-only choices are heuristics,
-not benchmarks.
+Inkhall uses one speech model on every computer: Parakeet TDT 0.6B v3, int8
+ONNX build from the sherpa-onnx project (487 MB download, about 670 MB on disk,
+about 2 GB of memory while it runs). `GET /api/system` shows it and whether it
+is installed. It is downloaded only on request (`POST /api/models/download`),
+checked against a pinned size and SHA-256, and unpacked into
+`<support dir>/models/`. Long recordings are transcribed in 30-second pieces cut
+at the quietest moment, so memory stays flat however long the lecture is.
 
-Whisper and the AAC encode run below normal priority so a lecture being
-recorded is never starved. If the notes model would not fit (under 5.5 GB RAM)
-or is too slow (`LECTERN_NOTES_BUDGET_S`, default 30 min), the notes fall back
-to verbatim key sentences instead of failing. Environment overrides:
-`LECTERN_MODEL` (a file), `LECTERN_MODEL_DIR`, `LECTERN_THREADS`,
-`LECTERN_NOTES=auto|llm|extractive`.
+Transcription and the AAC encode run below normal priority so a lecture being
+recorded is never starved. Notes are verbatim key sentences from the transcript,
+made on the device. Environment overrides: `LECTERN_MODEL` (a model folder),
+`LECTERN_MODEL_DIR`, `LECTERN_MODEL_URL`, `LECTERN_THREADS`.
 
 ## Windows and Linux (experimental)
 
@@ -139,20 +136,20 @@ simulated microphone (`python -m unittest discover -s tests`) but has NOT yet
 been run against real Windows/Linux hardware.
 
 ```
-pip install -r requirements.txt      # flask, waitress, sounddevice, numpy, psutil
+pip install -r requirements.txt      # flask, waitress, sounddevice, numpy, psutil, sherpa-onnx
 python -m lectern                    # or double-click Inkhall.bat on Windows
 ```
 
-You also need `ffmpeg` and `whisper-cli` (whisper.cpp) on your PATH, or set
-`LECTERN_FFMPEG` / `LECTERN_WHISPER` / `LECTERN_BIN_DIR`. Set
+You also need `ffmpeg` on your PATH, or set `LECTERN_FFMPEG` / `LECTERN_BIN_DIR`. Set
 `LECTERN_CAPTURE=python` to try the portable recorder on a Mac.
 
 **Windows beta zip.** `python3 packaging/build_windows.py` (runs on any OS)
 builds `dist/Inkhall-<version>-windows-x64-beta.zip`: Python, every dependency,
-ffmpeg, whisper.cpp and the MSVC runtime in one folder. Unzip and double-click
-`Inkhall.bat`; nothing else to install. CI builds the same zip on Windows and
-runs `packaging/smoke_windows.ps1`, which speaks a short lecture with Windows'
-own voice, imports it and checks the transcript, export and archive.
+ffmpeg and the speech engine in one folder. Unzip and double-click
+`Inkhall.bat`; the only other download is the speech model, from Settings. CI
+builds the same zip on Windows and runs `packaging/smoke_windows.ps1`, which
+downloads the model through the app, speaks a short lecture with Windows' own
+voice, imports it and checks the transcript, export and archive.
 
 ## Your recording cannot be lost by closing the browser
 
@@ -195,10 +192,11 @@ Inkhall/
 │   ├── pcm.py           tiny PCM helpers (replaces removed `audioop`)
 │   ├── recorder.py      supervised capture, survives backend death
 │   ├── concat.py        frame-count WAV assembly (never trusts a header)
-│   ├── transcribe.py    whisper.cpp + normalisation to the word contract
-│   ├── hardware.py      RAM / cores / accelerator, whisper thread count
-│   ├── models.py        speech-model catalogue, choice, resumable download
-│   ├── notes.py         study notes via ollama + extractive fallback
+│   ├── transcribe.py    runs the speech model + normalisation to the word contract
+│   ├── parakeet.py      the speech model in a child process (sherpa-onnx, 30 s pieces)
+│   ├── hardware.py      RAM / cores / accelerator, speech thread count
+│   ├── models.py        the one speech model: checked, resumable download
+│   ├── notes.py         key-sentence study notes (extractive, on device)
 │   ├── anchor.py        TF-IDF grounding of notes back to timestamps
 │   ├── archive.py       AAC encode + the verification gate
 │   ├── recovery.py      startup salvage + deferred WAV release
@@ -223,31 +221,18 @@ on them. Changing any of these will break something quietly:
   writes every buffer and cuts segments by sample count; `recorder.py` falls
   back to ffmpeg only if the helper cannot be built. Check: a 60 s segment
   must be exactly 1,920,044 bytes.
-- **The notes prompt must contain no subject-matter examples.** It used to
-  show glycolysis/ATP examples; given a near-empty transcript, qwen2.5:3b
-  copied them into history-lecture notes. Notes, terms, quiz and summary are now
-  dropped unless they are made of words the lecture used, and a recording
-  with under 25 distinct content words gets no notes at all.
-- **whisper runs with `-mc 0 -sns`.** With previous-text context, one bad
-  window poisons the rest: measured, the default produced one sentence 291
-  times from a damaged lecture where `-mc 0 -sns` produced 48 real ones.
-
 - (ffmpeg fallback only) **`-flush_packets 1` does nothing with ffmpeg's segment muxer.** It must be
   `-segment_format_options flush_packets=1`, which is passed through to the child
   WAV muxer. Measured: with the wrong flag, the in-progress file stays at 0 bytes
   for 8.192 s and then jumps by 262144 bytes.
-- **`-dtw` is dead** in whisper.cpp 1.9.1 because flash attention is on by
-  default and silently disables it. Every `t_dtw` is `-1`. Word timestamps come
-  from each token's `offsets`.
-- **`-ojf` alone already emits per-token timestamps**, so `-ml 1 -sow` is not
-  needed and would destroy sentence structure.
+- **The speech model runs in a child process, in 30-second pieces** cut at the
+  quietest 20 ms in the last 6 s of each piece. Measured on a 167 s lecture:
+  30 s pieces took 5.6 s at 2.15 GB of memory; 120 s pieces took 7.3 s at
+  2.64 GB. A crash or a stuck run costs the child, never the server.
 - **`-fflags +bitexact` must be at the output position** or the WAV header is
   78 bytes instead of 44.
 - **Audio device indices shift.** A Continuity iPhone mic sits at index 1 and
   moves everything below it. Always resolve by name immediately before spawning.
-- **Whisper narrates silence** as `*music*` / `(coughing)`. These are filtered
-  after word assembly, not per token — whisper splits `*music*` into `*`,
-  `music`, `*`.
 - Audio is served with `conditional=True` so the browser gets `206 Partial
   Content`. Without Range support, seeking — and therefore click-to-jump —
   silently breaks.
@@ -259,16 +244,14 @@ on them. Changing any of these will break something quietly:
 - **A folder is a real directory**, and a lecture's id is its directory
   basename, which never changes when it is filed. `Lecture.load` therefore
   looks at the root and one level down.
-- **Whisper falls into repetition loops on trailing silence.** Measured: one
-  sentence emitted 20+ times across the last 25 s of a recording, which then
-  poisoned the notes. Runs of three or more identical sentences are collapsed
-  after word assembly.
+- **Speech models can repeat themselves on trailing silence.** An older model
+  emitted one sentence 20+ times across the last 25 s of a recording, which then
+  poisoned the notes. Runs of three or more identical sentences are still
+  collapsed after word assembly, whatever the model.
 - **IDF is computed over sentences, not the 1–3 sentence windows.** The windows
   overlap, so counting document frequency across them inflates every term ~6x
   and prunes ordinary vocabulary. The df ceiling is also disabled below 30
   sentences, where stopword statistics are meaningless.
-- `num_ctx` is **constant across every ollama call**. Changing it mid-pipeline
-  evicts and reloads the runner.
 - **Closing the lid used to leave the mic on.** `caffeinate -i` only blocks
   idle sleep, so lid-close slept the Mac with the writer frozen mid-recording,
   and on wake it simply carried on — mic live, battery draining. Now: the
@@ -296,29 +279,15 @@ on them. Changing any of these will break something quietly:
 
 ## How notes get anchored, and how much to trust them
 
-A generated note is a paraphrase, so anchoring cannot be string search. Three
-tiers, and **the UI shows which one you are looking at**:
+Every note is a sentence the lecturer actually said, copied word for word from
+the transcript and picked by TF-IDF as one of the most informative. Each note
+keeps the time of its sentence, so **clicking a note jumps the audio to where
+that sentence was said**, and clicking a word in the transcript jumps to the
+word itself.
 
-| Tier | How | Precision |
-|---|---|---|
-| exact | you clicked a word in the transcript | the word itself |
-| precise | the model cited a sentence *and* a TF-IDF check agrees | that sentence |
-| region | everything else — the note inherits its ~5-minute window | a few minutes |
-
-A region anchor is drawn dimmed with a `~`. It is deliberately coarse rather
-than confidently wrong.
-
-Two guards sit on top. `cites` is constrained by JSON Schema to an **enum of the
-sentence ids actually present in that chunk**, so a hallucinated citation is
-impossible at the token level rather than cleaned up afterwards. And a
-*groundedness* score measures how much of a note's vocabulary appears anywhere
-in the lecture; a note that scores low is marked with a `?` and a tooltip,
-because a 3B model will occasionally supply a true fact from its own training
-that your lecturer never said.
-
-**Be sceptical of the notes, not of the timestamps.** The anchors were measured
-correct; the notes are written by a 3 billion parameter model and are a study
-aid, not a source of truth. Click through to the audio when a detail matters.
+**Be sceptical of the transcript, not of the timestamps.** An automatic
+transcript can mishear words, especially names and technical terms; the notes
+inherit those mistakes. Click through to the audio when a detail matters.
 `notes.md` is yours to edit, and edits are picked up automatically.
 
 ## Still to come
@@ -341,8 +310,7 @@ aid, not a source of truth. Click through to the audio when a detail matters.
 - [`PRIVACY.md`](PRIVACY.md) — Inkhall collects nothing; everything stays on
   your computer.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — licences of the tools
-  and models Inkhall uses. Note that the optional notes model `qwen2.5:3b` is
-  licensed for research and evaluation use only.
+  and models Inkhall uses.
 - [`LICENSE`](LICENSE) — Inkhall is MIT-licensed.
 
 All four are also in the app under **Settings (⚙) ▸ Legal**.

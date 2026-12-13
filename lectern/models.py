@@ -1,13 +1,10 @@
-"""Speech-model catalogue, selection and download.
+"""Inkhall's one speech model: where it lives, whether it is there, and its download.
 
-Inkhall no longer assumes a model file already sits in some other app's folder.
-It looks in its own models directory first, then in the legacy location, picks
-the best installed model that suits this machine, and can fetch a smaller or
-larger one on request. Nothing is downloaded unless the user asks for it.
-
-The `ram_mb` and `size_mb` figures are the ones measured with a benchmark script on an
-M1 with 8 GB (5-minute excerpt). The CPU-only recommendations are heuristics,
-not measurements: the benchmark has no CPU-only run yet.
+The model is NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0) in the int8 ONNX form that
+the k2-fsa project publishes for sherpa-onnx. It runs on the CPU of any
+computer, covers 25 European languages (English included) and is the same
+model the Mac app uses. There is no other model and no choice to make.
+Nothing is downloaded unless the user asks for it.
 """
 from __future__ import annotations
 
@@ -15,6 +12,8 @@ import hashlib
 import json
 import logging
 import os
+import shutil
+import tarfile
 import threading
 import time
 import urllib.error
@@ -23,71 +22,44 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import config, hardware, storage
+from .parakeet import FILES
 
 log = logging.getLogger(__name__)
 
-BASE_URL = os.environ.get(
-    "LECTERN_MODEL_BASE_URL",
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main")
-
-LEGACY_DIR = Path.home() / ".localflow" / "models"
-# A developer's benchmark downloads (bench/models, not in the repo) live here; use them rather than
-# downloading the same files a second time.
-BENCH_DIR = Path(__file__).resolve().parent.parent / "bench" / "models"
 MODELS_DIR = Path(os.environ.get("LECTERN_MODEL_DIR", config.SUPPORT_DIR / "models"))
 SETTINGS_FILE = config.SUPPORT_DIR / "settings.json"
-_MB = 1_000_000          # catalogue sizes are decimal MB, as on the download page
+_MB = 1_000_000          # sizes are decimal MB, as on the download page
 
 
 @dataclass(frozen=True)
 class Model:
     id: str
-    file: str               # preferred file (what a download fetches)
-    size_mb: int            # that file on disk
-    ram_mb: int             # peak RAM while transcribing (measured, M1)
-    quality: int            # 1 (lowest) .. 5, for ordering only
+    dir: str                # folder inside MODELS_DIR (and inside the archive)
+    url: str
+    size_bytes: int         # the archive
+    sha256: str             # of the archive, as GitHub publishes it
+    disk_mb: int            # the unpacked model files
+    ram_mb: int             # peak memory while transcribing (measured, see below)
     label: str
-    note: str
-    # Other files that are the same model and may already be on disk, as
-    # (filename, size_mb). Used when found; never downloaded.
-    alts: tuple[tuple[str, int], ...] = ()
-    # Measured speed, x real time, on an M1 (developer benchmark, 5-min lecture excerpt): with the
-    # Apple GPU, and CPU-only. Used for "an hour of lecture takes ~N min".
-    xrt_gpu: float = 0.0
-    xrt_cpu: float = 0.0
-    # SHA-256 of `file` as published (Hugging Face LFS oid). A download that
-    # does not match is never installed.
-    sha256: str = ""
+    xrt_cpu: float          # x real time on an M-series CPU, 4 threads (measured)
+
+    @property
+    def size_mb(self) -> int:
+        return round(self.size_bytes / _MB)
 
 
-# Ordered best-quality first. Measured 2026-10-26 on an M1:
-# the q5_1 builds of tiny/base/small are ~60% smaller, 15-25% faster and use
-# 30-45% less RAM than the full-precision files, with no loss on the
-# agreement measure, so they are what Inkhall downloads. CPU-only speeds on
-# the M1's CPU: tiny 74x, base 30x, small 10x, turbo 3.1x, large 1.2x real time.
-CATALOG: tuple[Model, ...] = (
-    Model("large-v3-q5_0", "ggml-large-v3-q5_0.bin", 1081, 1507, 5,
-          "Most accurate", "Slowest. Needs a strong machine with 16 GB or more.",
-          xrt_gpu=6.1, xrt_cpu=1.2,
-          sha256="d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"),
-    Model("large-v3-turbo-q5_0", "ggml-large-v3-turbo-q5_0.bin", 574, 736, 4,
-          "Balanced (default)", "Near-large accuracy at about twice the speed.",
-          xrt_gpu=9.0, xrt_cpu=3.1,
-          sha256="394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
-    Model("small.en", "ggml-small.en-q5_1.bin", 190, 382, 3,
-          "Light", "Good for older or low-memory computers. English only.",
-          alts=(("ggml-small.en.bin", 488),), xrt_gpu=23.2, xrt_cpu=10.4,
-          sha256="bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"),
-    Model("base.en", "ggml-base.en-q5_1.bin", 60, 208, 2,
-          "Very light", "Fast on weak machines; more mistakes. English only.",
-          alts=(("ggml-base.en.bin", 148),), xrt_gpu=57.2, xrt_cpu=29.8,
-          sha256="4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"),
-    Model("tiny.en", "ggml-tiny.en-q5_1.bin", 32, 185, 1,
-          "Minimal", "For very old machines. Expect many mistakes. English only.",
-          alts=(("ggml-tiny.en.bin", 78),), xrt_gpu=72.9, xrt_cpu=73.7,
-          sha256="c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b"),
-)
-BY_ID = {m.id: m for m in CATALOG}
+# Measured 2026-12-13 on an Apple M-series CPU, 4 threads, 167 s of speech in 30 s pieces:
+# 5.6 s (about 30x real time), peak 2.1 GB resident; word-perfect on a spoken test text.
+MODEL = Model(
+    id="parakeet-tdt-0.6b-v3",
+    dir="sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+    url=os.environ.get(
+        "LECTERN_MODEL_URL",
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+        "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"),
+    size_bytes=487_211_443,
+    sha256="1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+    disk_mb=671, ram_mb=2100, label="Parakeet", xrt_cpu=30.0)
 
 
 # --------------------------------------------------------------- settings
@@ -111,72 +83,24 @@ def save_settings(**fields) -> dict:
 
 
 # ------------------------------------------------------------ discovery
-def search_dirs() -> list[Path]:
-    return [MODELS_DIR, LEGACY_DIR, BENCH_DIR]
-
-
-def installed_path(model: Model) -> Path | None:
-    for fname, size_mb in ((model.file, model.size_mb), *model.alts):
-        for d in search_dirs():
-            p = d / fname
-            # A partial or truncated file must not count as installed.
-            if p.is_file() and p.stat().st_size >= size_mb * _MB * 0.9:
-                return p
+def installed_path(model: Model = MODEL) -> Path | None:
+    d = MODELS_DIR / model.dir
+    # A partial unpack must not count as installed.
+    if all((d / f).is_file() for f in FILES) and \
+            (d / FILES[0]).stat().st_size >= model.disk_mb * _MB * 0.9:
+        return d
     return None
 
 
-def installed() -> list[Model]:
-    return [m for m in CATALOG if installed_path(m)]
-
-
-def fits(model: Model, total_ram_bytes: int | None) -> bool:
-    """Whisper plus the OS and a browser: keep the model under ~35% of RAM."""
-    if not total_ram_bytes:
-        return model.quality <= 3
-    return model.ram_mb * 2**20 <= 0.35 * total_ram_bytes
-
-
-def effective_mb(hw: dict) -> int:
-    """RAM in Mac terms (see hardware.RAM_FACTOR); the tiers below are Mac-measured."""
-    return hw.get("ram_effective_mb") or hw.get("ram_total_mb") or 0
-
-
-def recommend(hw: dict | None = None) -> Model:
-    hw = hw or hardware.snapshot()
-    ram_gb = effective_mb(hw) / 1024
-    accel = hw.get("accelerator") or "cpu"
-    cores = hw.get("cpu_cores") or 2
-    if accel != "cpu":
-        if ram_gb >= 8:
-            return BY_ID["large-v3-turbo-q5_0"]
-        return BY_ID["small.en"]
-    # CPU only. Turbo ran at 3.1x real time on the M1's CPU (an hour of
-    # lecture in ~20 min); an older CPU is slower, so only a big one gets it.
-    if ram_gb >= 16 and cores >= 8:
-        return BY_ID["large-v3-turbo-q5_0"]
-    if ram_gb >= 8 and cores >= 6:
-        return BY_ID["small.en"]
-    if ram_gb >= 4:
-        return BY_ID["base.en"]
-    return BY_ID["tiny.en"]
-
-
-# Real lectures ran slower than the 5-minute benchmark (a loaded machine,
-# memory shared with the notes model), so estimates are padded, and an
-# unknown non-Apple CPU is assumed to be half an M1's CPU.
+# Real lectures run slower than a short benchmark (a loaded machine), so
+# estimates are padded, and an unknown non-Apple CPU is assumed to be half as fast.
 _REAL_WORLD_SLOWDOWN = 1.5
 _UNKNOWN_CPU_FACTOR = 0.5
 
 
-def minutes_per_hour(m: Model, hw: dict) -> int:
-    """Rough minutes to transcribe one hour of lecture with `m` here."""
-    accel = hw.get("accelerator") or "cpu"
-    if accel == "metal":
-        xrt = m.xrt_gpu
-    else:
-        xrt = m.xrt_cpu * (1.0 if hw.get("os") == "Darwin" else _UNKNOWN_CPU_FACTOR)
-    if xrt <= 0:
-        return 0
+def minutes_per_hour(hw: dict, m: Model = MODEL) -> int:
+    """Rough minutes to transcribe one hour of lecture here."""
+    xrt = m.xrt_cpu * (1.0 if hw.get("os") == "Darwin" else _UNKNOWN_CPU_FACTOR)
     return max(1, round(60 / xrt * _REAL_WORLD_SLOWDOWN))
 
 
@@ -186,57 +110,17 @@ def device_label(hw: dict) -> str:
     ram = hw.get("ram_total_mb")
     parts = [d.get("name"), d.get("chip"),
              f"{round(ram / 1024)} GB memory" if ram else None]
-    if hw.get("accelerator") == "cuda":
-        parts.append("NVIDIA GPU")
     return " · ".join(p for p in parts if p) or "this computer"
 
 
-def recommend_why(m: Model, hw: dict) -> str:
-    """One sentence on why `m` suits this machine."""
-    ram_gb = round((hw.get("ram_total_mb") or 0) / 1024)
-    cores = hw.get("cpu_cores") or 0
-    mins = minutes_per_hour(m, hw)
-    took = f" An hour of lecture should take about {mins} min to transcribe." if mins else ""
-    if hw.get("accelerator") == "metal":
-        base = (f"Apple chip with {ram_gb} GB: enough for the balanced model, which runs on the GPU."
-                if m.id == "large-v3-turbo-q5_0" else
-                f"Apple chip with {ram_gb} GB: a lighter model leaves memory for your other apps.")
-    elif m.id == "large-v3-turbo-q5_0":
-        base = f"{cores} CPU cores and {ram_gb} GB: strong enough for the balanced model without a GPU."
-    else:
-        base = (f"No supported GPU, {cores} CPU cores and {ram_gb} GB: "
-                f"the {m.label.lower()} model keeps transcription reasonably quick.")
-    if hw.get("os") == "Windows":
-        base += " Windows needs about twice the memory a Mac does for the same model."
-    return base + took
-
-
 def active() -> tuple[Path | None, Model | None, str]:
-    """The model file to transcribe with, plus why it was chosen.
-
-    Order: LECTERN_MODEL (an explicit file) -> the user's saved choice ->
-    the recommended model if installed -> the best installed model that fits
-    this machine -> the smallest installed model. None if nothing is installed.
-    """
+    """The model folder to transcribe with, plus why. LECTERN_MODEL (a folder) is for developers."""
     env = os.environ.get("LECTERN_MODEL")
     if env:
         return Path(env), None, "LECTERN_MODEL"
-    chosen = BY_ID.get(load_settings().get("whisper_model", ""))
-    if chosen and (p := installed_path(chosen)):
-        return p, chosen, "your choice"
-    hw = hardware.snapshot()
-    rec = recommend(hw)
-    if p := installed_path(rec):
-        return p, rec, "recommended for this computer"
-    have = installed()
-    ok = [m for m in have if fits(m, effective_mb(hw) * 2**20 or None)]
-    if ok:
-        m = ok[0]
-        return installed_path(m), m, "best installed model that fits this computer"
-    if have:
-        m = have[-1]
-        return installed_path(m), m, "only model installed"
-    return None, None, "none installed"
+    if p := installed_path():
+        return p, MODEL, "the Inkhall speech model"
+    return None, None, "not downloaded yet"
 
 
 def active_path() -> Path | None:
@@ -250,26 +134,16 @@ def active_name() -> str:
 
 def describe() -> dict:
     hw = hardware.snapshot()
-    rec = recommend(hw)
     p, cur, why = active()
-    total = effective_mb(hw) * 2**20 or None
     return {
         "hardware": hw,
         "device_label": device_label(hw),
-        "recommended": rec.id,
-        "recommended_label": rec.label,
-        "recommended_size_mb": rec.size_mb,
-        "recommended_why": recommend_why(rec, hw),
+        "model": {"id": MODEL.id, "label": MODEL.label, "size_mb": MODEL.size_mb,
+                  "disk_mb": MODEL.disk_mb, "ram_mb": MODEL.ram_mb,
+                  "installed": installed_path() is not None,
+                  "min_per_hour": minutes_per_hour(hw)},
         "active": {"id": cur.id if cur else None,
                    "file": p.name if p else None, "why": why},
-        "models": [{
-            "id": m.id, "label": m.label, "note": m.note,
-            "size_mb": m.size_mb, "ram_mb": m.ram_mb,
-            "installed": installed_path(m) is not None,
-            "fits": fits(m, total),
-            "recommended": m.id == rec.id,
-            "min_per_hour": minutes_per_hour(m, hw),
-        } for m in CATALOG],
         "download": DOWNLOADER.status(),
     }
 
@@ -280,7 +154,7 @@ class DownloadError(RuntimeError):
 
 
 class Downloader:
-    """One download at a time, resumable, written to .part then renamed."""
+    """One download at a time, resumable, written to .part, checked, then unpacked."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -291,18 +165,15 @@ class Downloader:
         with self._lock:
             return dict(self._state)
 
-    def start(self, model_id: str) -> dict:
-        model = BY_ID.get(model_id)
-        if model is None:
-            raise KeyError(model_id)
+    def start(self) -> dict:
         with self._lock:
             if self._state.get("running"):
                 return dict(self._state)
             self._cancel.clear()
-            self._state = {"id": model_id, "running": True, "bytes": 0,
-                           "total": model.size_mb * _MB, "error": "",
+            self._state = {"id": MODEL.id, "running": True, "bytes": 0,
+                           "total": MODEL.size_bytes, "error": "",
                            "started": time.time()}
-        threading.Thread(target=self._run, args=(model,), daemon=True).start()
+        threading.Thread(target=self._run, args=(MODEL,), daemon=True).start()
         return self.status()
 
     def cancel(self) -> None:
@@ -322,25 +193,30 @@ class Downloader:
 
     def _download(self, model: Model) -> None:
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
-        dest = MODELS_DIR / model.file
-        part = dest.with_suffix(dest.suffix + ".part")
+        part = MODELS_DIR / (model.dir + ".tar.bz2.part")
         have = part.stat().st_size if part.is_file() else 0
 
-        need = model.size_mb * _MB - have
+        need = model.size_bytes - have + model.disk_mb * _MB
         free = hardware_free(MODELS_DIR)
         if free is not None and free < need + 200 * _MB:
             raise DownloadError(
                 f"not enough disk space: need about {need // _MB + 200} MB free")
 
-        req = urllib.request.Request(f"{BASE_URL}/{model.file}")
+        if have < model.size_bytes:
+            self._fetch(model, part, have)
+        self._set(unpacking=True)
+        _check_archive(part, model)
+        _unpack(part, model)
+        part.unlink(missing_ok=True)
+
+    def _fetch(self, model: Model, part: Path, have: int) -> None:
+        req = urllib.request.Request(model.url)
         if have:
             req.add_header("Range", f"bytes={have}-")
         try:
             resp = urllib.request.urlopen(req, timeout=30)
         except urllib.error.HTTPError as e:
-            if e.code == 416 and have:           # already complete?
-                _check_model_file(part, model)
-                part.replace(dest)
+            if e.code == 416 and have:           # already complete
                 return
             raise DownloadError(f"download refused: HTTP {e.code}") from e
         except OSError as e:
@@ -351,7 +227,7 @@ class Downloader:
             if have and not resumed:             # server ignored Range: restart
                 have = 0
             length = resp.headers.get("Content-Length")
-            total = (int(length) + have) if length else model.size_mb * _MB
+            total = (int(length) + have) if length else model.size_bytes
             self._set(total=total, bytes=have)
             with open(part, "ab" if have else "wb") as f:
                 while True:
@@ -370,33 +246,53 @@ class Downloader:
         if have != total:
             raise DownloadError(
                 f"download incomplete ({have} of {total} bytes); run it again to resume")
-        _check_model_file(part, model)
-        part.replace(dest)
 
 
-_GGML_MAGIC = b"lmgg"            # whisper.cpp model files start with this
-_SIZE_TOLERANCE = 0.05
-
-
-def _check_model_file(path: Path, model: Model) -> None:
+def _check_archive(path: Path, model: Model) -> None:
     """Refuse to install something that is not this model, e.g. a captive
     portal's HTML page or a corrupt partial file. The partial file is removed
     so the next attempt starts clean."""
-    size = path.stat().st_size
-    expected = model.size_mb * _MB
-    with open(path, "rb") as f:
-        magic = f.read(4)
-    if magic != _GGML_MAGIC or abs(size - expected) > expected * _SIZE_TOLERANCE:
+    if path.stat().st_size != model.size_bytes or _sha256(path) != model.sha256:
         path.unlink(missing_ok=True)
         raise DownloadError(
-            "the downloaded file is not a valid speech model (a Wi-Fi login page "
-            "or a network error?). Try again on a working connection.")
-    if model.sha256 and _sha256(path) != model.sha256:
-        # e.g. a resumed .part spliced onto bytes of a different revision.
-        path.unlink(missing_ok=True)
-        raise DownloadError(
-            "the downloaded model is damaged (its checksum does not match). "
-            "Press Download again to fetch a fresh copy.")
+            "the downloaded speech model is damaged or incomplete (a Wi-Fi login page "
+            "or a network error?). Press Download again on a working connection.")
+
+
+def _unpack(path: Path, model: Model) -> None:
+    """Take only the model files out of the archive (never a path from inside it),
+    into a temporary folder that is renamed into place when complete."""
+    tmp = MODELS_DIR / (model.dir + ".unpacking")
+    _remove_model_dir(tmp)
+    tmp.mkdir(parents=True)
+    want = {f"{model.dir}/{f}": f for f in FILES}
+    with tarfile.open(path, "r:bz2") as tar:
+        for member in tar:
+            name = want.get(member.name)
+            if name is None or not member.isfile():
+                continue
+            src = tar.extractfile(member)
+            with src, open(tmp / name, "wb") as out:
+                shutil.copyfileobj(src, out, 1 << 20)
+    if not all((tmp / f).is_file() for f in FILES):
+        _remove_model_dir(tmp)
+        raise DownloadError("the speech model archive is missing files")
+    dest = MODELS_DIR / model.dir
+    _remove_model_dir(dest)
+    tmp.replace(dest)
+
+
+def _remove_model_dir(d: Path) -> None:
+    """Delete exactly the model's own files, then the folder if that left it
+    empty. No rmtree anywhere in Inkhall (see README)."""
+    if d.is_symlink() or not d.is_dir():
+        return
+    for f in FILES:
+        (d / f).unlink(missing_ok=True)
+    try:
+        d.rmdir()
+    except OSError:
+        pass                  # something else is in there: leave it
 
 
 def _sha256(path: Path) -> str:
@@ -408,7 +304,6 @@ def _sha256(path: Path) -> str:
 
 
 def hardware_free(path: Path) -> int | None:
-    import shutil
     try:
         return shutil.disk_usage(path).free
     except OSError:

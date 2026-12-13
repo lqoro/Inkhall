@@ -1,9 +1,8 @@
 """Post-recording processing, serialized by a global stage lock.
 
-The RAM invariant this module enforces: whisper peaks around 1.05 GB on a
-50-minute lecture and qwen2.5:3b needs ~2.3 GB. On an 8 GB machine that is
-already swapping with a browser open, they must NEVER be resident together.
-One process-wide lock guarantees at most one heavy stage runs at a time.
+The speech model peaks around 2 GB, and an 8 GB machine with a browser open
+has little to spare, so two lectures must NEVER transcribe at once. One
+process-wide lock guarantees at most one heavy stage runs at a time.
 """
 from __future__ import annotations
 
@@ -248,8 +247,8 @@ class Pipeline:
                       f"transcribing… {p}%")
 
         t0 = time.time()
-        raw = transcribe.run_whisper(lec.master_wav, lec.work / "whisper.raw",
-                                     progress_cb=on_pct)
+        raw = transcribe.run_model(lec.master_wav, lec.work / "speech.raw.json",
+                                   progress_cb=on_pct)
         doc = transcribe.normalize(raw, dur)
         if not doc["words"]["w"]:
             raise RuntimeError("no speech was found in the recording")
@@ -269,10 +268,9 @@ class Pipeline:
                   f"{len(doc['words']['w'])} words transcribed")
 
     def _notes(self, job: Job, lec: Lecture) -> None:
-        """Study notes. whisper has already exited, so the ~2.3 GB model never
-        shares memory with it -- that is the whole point of the stage lock.
-        Notes never fail a recording: the extractive fallback always produces
-        something, and notes are regenerable from transcript.json at any time.
+        """Study notes: the key lines of the transcript, made on this computer.
+        Notes never fail a recording, and are regenerable from transcript.json
+        at any time.
         """
         lec.set_state("noting")
         self._set(job, "noting", 62, "writing study notes")

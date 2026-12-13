@@ -56,12 +56,15 @@ class CrossSite(Base):
 
     def test_non_dict_json_is_a_clean_error(self):
         host = f"127.0.0.1:{self.port}"
-        r = self.client.post("/api/models/select", json=[1, 2],
+        r = self.client.post("/api/folders", json=[1, 2],
                              headers={"Host": host, "Origin": f"http://{host}"})
         self.assertLess(r.status_code, 500)
-        r = self.client.post("/api/models/download", json={"id": ["x"]},
+
+    def test_there_is_no_model_picker(self):
+        host = f"127.0.0.1:{self.port}"
+        r = self.client.post("/api/models/select", json={"id": "tiny.en"},
                              headers={"Host": host, "Origin": f"http://{host}"})
-        self.assertEqual(r.status_code, 404)
+        self.assertIn(r.status_code, (404, 405))
 
 
 class Trash(Base):
@@ -88,11 +91,12 @@ class UniqueIds(Base):
 class ModelFile(Base):
     def test_html_page_is_never_installed(self):
         models = importlib.import_module("lectern.models")
-        tiny = models.BY_ID["tiny.en"]
+        page = b"<html>" + b" " * 1000
+        m = models.Model("t", "t-dir", "http://x/t.tar.bz2", len(page), "0" * 64, 1, 1, "T", 1.0)
         part = Path(self.tmp) / "x.part"
-        part.write_bytes(b"<html>" + b" " * (tiny.size_mb * 1_000_000))
+        part.write_bytes(page)
         with self.assertRaises(models.DownloadError):
-            models._check_model_file(part, tiny)
+            models._check_archive(part, m)
         self.assertFalse(part.exists())
 
 
@@ -192,22 +196,18 @@ class Recommendation(Base):
         self.assertEqual(self.models.device_label(self.hw()), "MacBook Air · Apple M1 · 8 GB memory")
         self.assertEqual(self.models.device_label({"device": {}}), "this computer")
 
-    def test_recommendation_explains_itself_with_a_time_estimate(self):
-        hw = self.hw()
-        rec = self.models.recommend(hw)
-        self.assertEqual(rec.id, "large-v3-turbo-q5_0")
-        why = self.models.recommend_why(rec, hw)
-        self.assertIn("Apple chip with 8 GB", why)
-        self.assertIn(f"about {self.models.minutes_per_hour(rec, hw)} min", why)
+    def test_one_model_with_a_time_estimate(self):
+        d = self.models.describe()
+        self.assertEqual(d["model"]["id"], "parakeet-tdt-0.6b-v3")
+        self.assertNotIn("catalog", d)
+        self.assertNotIn("recommended", d)
+        self.assertGreater(self.models.minutes_per_hour(self.hw()), 0)
 
-    def test_weak_pc_gets_a_light_model_and_slower_estimates(self):
+    def test_a_weak_pc_gets_slower_estimates(self):
         weak = self.hw(os="Windows", accelerator="cpu", ram_total_mb=4096, cpu_cores=2,
                        device={"name": None, "chip": "Intel Celeron"})
-        rec = self.models.recommend(weak)
-        self.assertEqual(rec.id, "base.en")
-        turbo = self.models.BY_ID["large-v3-turbo-q5_0"]
-        self.assertGreater(self.models.minutes_per_hour(turbo, weak),
-                           self.models.minutes_per_hour(turbo, self.hw()))
+        self.assertGreater(self.models.minutes_per_hour(weak),
+                           self.models.minutes_per_hour(self.hw()))
 
     def test_device_never_includes_serial_numbers(self):
         hardware = importlib.import_module("lectern.hardware")
@@ -222,7 +222,7 @@ class LegalAndNotice(Base):
 
     def test_legal_documents_are_served(self):
         for doc, needle in (("terms", "not legal advice"), ("privacy", "collects nothing"),
-                            ("notices", "Qwen Research License"), ("license", "MIT License")):
+                            ("notices", "CC-BY-4.0"), ("license", "MIT License")):
             r = self.client.get(f"/api/legal/{doc}")
             self.assertEqual(r.status_code, 200, doc)
             self.assertIn(needle, r.get_data(as_text=True), doc)
@@ -256,13 +256,14 @@ class Storage(Base):
         gone = self.storage.Lecture.create("Deleted", state="complete")
         (gone.path / "audio.m4a").write_bytes(b"\0" * 100_000)
         gone.trash()
-        with mock.patch.object(usage, "_notes_model", lambda: {"name": "x:1b", "bytes": 5_000_000}):
+        with mock.patch.object(usage, "_speech_model", lambda: 5_000_000):
             r = usage.report(force=True)
         parts = {p["key"]: p["bytes"] for p in r["parts"]}
         self.assertGreaterEqual(parts["lectures"], 300_000)
         self.assertLess(parts["lectures"], 380_000)          # trash not counted twice
         self.assertGreaterEqual(parts["trash"], 100_000)
-        self.assertEqual(parts["notes"], 5_000_000)
+        self.assertEqual(parts["speech"], 5_000_000)
+        self.assertNotIn("notes", parts)
         self.assertEqual(r["total_bytes"], sum(parts.values()))
         self.assertGreater(r["disk"]["total"], r["disk"]["free"])
         self.assertEqual(self.client_storage_status(), 200)

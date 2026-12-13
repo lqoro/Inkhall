@@ -3,7 +3,7 @@
 Inkhall itself is released under the MIT License (see `LICENSE`). The Mac app
 and the Windows beta bundle the components listed in the first two sections.
 When you run Inkhall from source instead, nothing is bundled: you install the
-tools yourself (with `install.sh`, Homebrew, pip or Ollama), and each one stays
+tools yourself (with `install.sh`, Homebrew or pip), and each one stays
 under its own licence.
 
 ## Included in the Mac app (Inkhall.app)
@@ -32,9 +32,9 @@ texts are in the `licenses` folder and `THIRD_PARTY_LICENSES.txt` next to
 |---|---|---|
 | [Python](https://www.python.org) embeddable package | 3.12.10 | PSF License |
 | Python packages (table below) | | as listed |
-| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) Windows binaries | b5454 | MIT |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (`sherpa-onnx`, `sherpa-onnx-core` wheels; runs the speech model) | 2.0.4 | Apache-2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) (`onnxruntime.dll`, inside sherpa-onnx-core) | 1.28.2 | MIT |
 | [FFmpeg](https://ffmpeg.org) LGPL shared build by [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) | n8.1.4-18-g22b33bc196 | LGPL-2.1-or-later |
-| Microsoft Visual C++ runtime (`msvcp140.dll`, `vcomp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) | 14.51 | © Microsoft Corporation; redistributable files under Microsoft's Visual C++ Redistributable terms |
 
 ### FFmpeg source code
 
@@ -54,18 +54,24 @@ A copy of the FFmpeg source is attached to every Inkhall release that bundles
 it. Inkhall runs FFmpeg as separate programs, so you can replace them with your
 own build.
 
-Speech models and the notes model are never bundled. They are downloaded only
-when you ask.
+The speech model is never bundled. It is downloaded only when you ask.
+
+### Parakeet speech model (downloaded on demand)
+
+Inkhall uses one speech model:
+[NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3),
+licensed **CC-BY-4.0** (Copyright NVIDIA Corporation). Outside the Mac app,
+Inkhall downloads the int8 ONNX conversion made by the
+[sherpa-onnx project](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)
+(`sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, the same weights quantised to
+8 bits, under the same CC-BY-4.0 licence) when you press Download. It is not
+part of the zip.
 
 ## Installed separately (not distributed with Inkhall)
 
 | Component | Used for | Licence |
 |---|---|---|
-| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (incl. ggml) | speech-to-text | MIT |
-| [OpenAI Whisper](https://github.com/openai/whisper) model weights, as ggml files from [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) | speech-to-text models, downloaded only when you press Download | MIT |
 | [FFmpeg](https://ffmpeg.org) (Homebrew build) | reading imported files, audio encode/decode | GPL-3.0-or-later as built by Homebrew (FFmpeg itself is LGPL-2.1-or-later with optional GPL parts) |
-| [Ollama](https://ollama.com) | runs the optional study-notes model | MIT |
-| [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct) (`qwen2.5:3b`) | optional study notes | **Qwen Research License** — permits research and evaluation use only; commercial use needs a licence from Alibaba Cloud. Read it before installing with `./install.sh --notes`. Without it, Inkhall falls back to notes built from the lecture's own sentences. |
 
 ## Python packages (installed with pip from `requirements.txt`)
 
@@ -78,6 +84,7 @@ when you ask.
 | NumPy | BSD-3-Clause (bundled libraries have their own permissive licences) |
 | psutil | BSD-3-Clause |
 | cffi, pycparser (used by sounddevice) | MIT, BSD-3-Clause |
+| sherpa-onnx, sherpa-onnx-core (speech engine; includes ONNX Runtime) | Apache-2.0 (ONNX Runtime: MIT) |
 
 ## Apple frameworks
 
@@ -88,10 +95,10 @@ AppKit, Carbon, IOKit) under Apple's terms for macOS.
 ## Trademarks
 
 Apple, Mac and macOS are trademarks of Apple Inc. Windows is a trademark of
-Microsoft Corporation. "Whisper" is associated with OpenAI, "Qwen" with Alibaba
-Cloud, "FFmpeg" with the FFmpeg project and "Ollama" with Ollama Inc. Inkhall is
+Microsoft Corporation. NVIDIA and Parakeet are trademarks of NVIDIA Corporation,
+and "FFmpeg" is associated with the FFmpeg project. Inkhall is
 an independent project and is not affiliated with or endorsed by any of them, or
 by any school or university.
 
-Licence details were checked on 2026-10-30. If you spot an error, please
+Licence details were checked on 2026-12-13. If you spot an error, please
 [open an issue](https://github.com/lqoro/Inkhall/issues/new?template=bug.yml).

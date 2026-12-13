@@ -45,8 +45,7 @@ developers are not liable for lost or damaged recordings or any other loss.
 
 Inkhall bundles or relies on software and models with their own licences; see
 `THIRD_PARTY_NOTICES.md` and, in the downloads, the full texts in
-`THIRD_PARTY_LICENSES.txt`. In particular, the optional notes model
-(`qwen2.5:3b`) is licensed for research and evaluation use only.
+`THIRD_PARTY_LICENSES.txt`.
 
 ## 5. Beta and unsigned builds
 

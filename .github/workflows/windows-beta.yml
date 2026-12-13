@@ -1,6 +1,7 @@
 name: windows-beta
 # Builds the self-contained Inkhall Windows beta zip on a real Windows machine and runs it end to
-# end (bundled Python, ffmpeg and whisper; start, name check, import, transcribe, export, archive).
+# end (bundled Python, ffmpeg and the speech engine; start, name check, model download, import,
+# transcribe, export, archive).
 # Nothing is published: the zip is kept as a run artifact for review.
 on:
   push:

@@ -46,9 +46,8 @@ def total_ram_bytes() -> int | None:
 # How much of a GB counts, in Mac terms, when deciding what fits. macOS
 # compresses memory and Apple chips share it with the GPU, so an 8 GB Mac runs
 # what a Windows PC needs about 16 GB for: Windows itself, its services and the
-# browser take far more of the same RAM. Every RAM tier in Inkhall (model
-# recommendation, what "fits", whether AI notes run) was measured on an 8 GB
-# M1, so other systems are scaled into those terms instead of each tier
+# browser take far more of the same RAM. Inkhall's RAM figures were measured
+# on an 8 GB M1, so other systems are scaled into those terms instead of
 # carrying per-OS numbers.
 RAM_FACTOR = {"Darwin": 1.0, "Windows": 0.5}
 
@@ -144,9 +143,7 @@ def cpu_cores() -> int:
 def accelerator() -> str:
     """"metal" (Apple Silicon), "cuda" (an NVIDIA GPU is present) or "cpu".
 
-    "cuda" only says a GPU exists. Whether the installed whisper-cli was built
-    to use it is not something we can see from here, so the recommender treats
-    it as a hint, not a promise.
+    Shown in Settings and diagnostics only; the speech model runs on the CPU.
     """
     if pc.IS_MAC and platform.machine() == "arm64":
         return "metal"
@@ -166,20 +163,16 @@ def on_battery() -> bool | None:
         return None
 
 
-def whisper_threads() -> int:
-    """Threads for whisper-cli.
+def asr_threads() -> int:
+    """Threads for the speech model.
 
-    LECTERN_THREADS overrides. On Apple Silicon the GPU does the work and 4 was
-    measured to be enough, so that stays 4. On CPU-only machines whisper scales
-    with physical cores, but the OS, browser and the recorder need one too:
-    use cores - 1 (at least 1, at most 8; beyond 8 threads whisper.cpp gains
-    little and mostly burns power).
+    LECTERN_THREADS overrides. It runs on the CPU and scales with cores, but the
+    OS, browser and the recorder need one too: use cores - 1 (at least 1, at
+    most 8; beyond that it gains little and mostly burns power).
     """
     env = os.environ.get("LECTERN_THREADS", "").strip()
     if env.isdigit() and int(env) >= 1:
         return int(env)
-    if accelerator() == "metal":
-        return 4
     return max(1, min(8, cpu_cores() - 1))
 
 
@@ -226,5 +219,5 @@ def snapshot() -> dict:
         "accelerator": accelerator(),
         "device": device(),
         "on_battery": on_battery(),
-        "whisper_threads": whisper_threads(),
+        "asr_threads": asr_threads(),
     }

@@ -30,7 +30,7 @@ def support_dir(app: str = "Lectern") -> Path:
 
 def find_binary(name: str, env_var: str | None = None,
                 mac_candidates: tuple[str, ...] = ()) -> str:
-    """Locate a helper program (ffmpeg, whisper-cli...).
+    """Locate a helper program (ffmpeg, ffprobe...).
 
     Order: explicit env var -> bundled with the app (LECTERN_BIN_DIR) ->
     Homebrew locations (macOS) -> PATH -> the bare name (so the error message
@@ -61,7 +61,7 @@ def detached_popen_kwargs() -> dict:
 
 
 def low_priority(argv: list[str]) -> tuple[list[str], dict]:
-    """(argv, Popen kwargs) that run a heavy child (whisper, ffmpeg) below
+    """(argv, Popen kwargs) that run a heavy child (the speech model, ffmpeg) below
     normal priority, so the UI and the live recorder keep getting CPU.
 
     POSIX uses the `nice` program rather than preexec_fn, which the Python docs

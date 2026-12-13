@@ -383,37 +383,17 @@ def api_record_resume():
         return jsonify({"error": str(e), "kind": "error"}), 500
 
 
-# ------------------------------------------------- system and speech models
+# --------------------------------------------------- system and speech model
 @app.get("/api/system")
 def api_system():
-    """Hardware, the speech models available, and which one will be used."""
-    return jsonify(models.describe())
-
-
-@app.post("/api/models/select")
-def api_model_select():
-    mid = _json_body().get("id")
-    if mid is not None and not isinstance(mid, str):
-        return jsonify({"error": "unknown model"}), 404
-    if mid is None:                       # clear the choice: back to automatic
-        models.save_settings(whisper_model=None)
-    elif mid not in models.BY_ID:
-        return jsonify({"error": "unknown model"}), 404
-    elif models.installed_path(models.BY_ID[mid]) is None:
-        return jsonify({"error": "that model is not downloaded yet"}), 409
-    else:
-        models.save_settings(whisper_model=mid)
+    """Hardware and the speech model."""
     return jsonify(models.describe())
 
 
 @app.post("/api/models/download")
 def api_model_download():
     """Download is always an explicit user action; Inkhall never fetches on its own."""
-    mid = _json_body().get("id", "")
-    try:
-        return jsonify(models.DOWNLOADER.start(mid if isinstance(mid, str) else ""))
-    except KeyError:
-        return jsonify({"error": "unknown model"}), 404
+    return jsonify(models.DOWNLOADER.start())
 
 
 @app.post("/api/models/download/cancel")
@@ -434,7 +414,7 @@ def api_diagnostics():
     d = models.describe()
     return jsonify({"app": f"{config.APP_NAME} {config.VERSION}",
                     "hardware": d["hardware"], "speech_model": d["active"],
-                    "whisper_cli": config.WHISPER_CLI, "ffmpeg": config.FFMPEG})
+                    "ffmpeg": config.FFMPEG})
 
 
 # -------------------------------------------------------------- lectures

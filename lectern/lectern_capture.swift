@@ -314,7 +314,7 @@ do {
     exit(4)
 }
 let output = AVCaptureAudioDataOutput()
-// Ask AVFoundation for whisper's native format up front. The converter in
+// Ask AVFoundation for the speech model's native format up front. The converter in
 // Capture still handles anything else it delivers, including a mid-stream
 // format change (this mic has opened as both 44.1 kHz mono and 48 kHz stereo).
 output.audioSettings = [

@@ -319,8 +319,7 @@ function renderNotes(doc) {
     const w = document.createElement("p");
     w.className = "note-warn";
     w.textContent = (doc.sections || []).length
-      ? "Written without the language model (" + doc.fallback +
-        "). These are the most important sentences taken straight from the transcript."
+      ? "These are the most important sentences taken straight from the transcript."
       : "No study notes for this recording: " + doc.fallback + ".";
     host.appendChild(w);
   }
@@ -1212,7 +1211,7 @@ document.addEventListener("click", (e) => {
 
 let recWasActive = false, recActive = false, recLectureId = null;
 let lastStopSeen = null;
-let bannerShown = false, bannerRec = null;   // first-run "download a model" banner
+let bannerShown = false;   // first-run "download the speech model" banner
 async function poll() {
   let s;
   try { s = await api("/api/status"); } catch { return setTimeout(poll, 3000); }
@@ -1276,40 +1275,30 @@ async function loadSettings() {
   const hw = s.hardware;
   const accel = { metal: "Apple GPU", cuda: "NVIDIA GPU", cpu: "no GPU" }[hw.accelerator] || hw.accelerator;
   $("setHw").textContent = `This computer: ${s.device_label}, ${hw.cpu_cores} cores, ${accel}.`;
-  $("setRec").textContent = `Recommended: ${s.recommended_label}. ${s.recommended_why}`;
+  const m = s.model;
+  $("setRec").textContent = `${m.label} covers 25 European languages, English included. ` +
+    `An hour of lecture should take about ${m.min_per_hour} min to transcribe here.`;
 
   const ul = $("modelList"); ul.replaceChildren();
   const busy = !!(s.download && s.download.running);
-  for (const m of s.models) {
-    const li = el("li", m.id === s.active.id ? "sel" : "");
-    const main = el("div", "m-main");
-    const name = el("div", "m-name", m.label);
-    if (m.recommended) name.append(el("span", "tag", "recommended"));
-    if (m.id === s.active.id) name.append(el("span", "tag", "in use"));
-    if (!m.fits) name.append(el("span", "tag", "may be too heavy here"));
-    const eta = m.min_per_hour ? ` About ${m.min_per_hour} min per hour of lecture here.` : "";
-    main.append(name, el("div", "m-note", `${m.note} ${mbText(m.size_mb)} download.${eta}`));
-    li.append(main);
-    const btn = el("button", m.installed ? "" : "primary");
-    if (m.installed) {
-      btn.textContent = m.id === s.active.id ? "Selected" : "Use this";
-      btn.disabled = m.id === s.active.id;
-      btn.onclick = async () => {
-        try { await jpost("/api/models/select", { id: m.id }); toast("Speech model changed."); }
-        catch (e) { toast(e.message); }
-        loadSettings();
-      };
-    } else {
-      btn.textContent = `Download ${mbText(m.size_mb)}`;
-      btn.disabled = busy;
-      btn.onclick = async () => {
-        try { await jpost("/api/models/download", { id: m.id }); } catch (e) { toast(e.message); }
-        loadSettings();
-      };
-    }
-    li.append(btn);
-    ul.append(li);
+  const li = el("li", m.installed ? "sel" : "");
+  const main = el("div", "m-main");
+  main.append(el("div", "m-name", m.label),
+              el("div", "m-note", `${mbText(m.size_mb)} download, ${mbText(m.disk_mb)} on disk.`));
+  const btn = el("button", m.installed ? "" : "primary");
+  if (m.installed) {
+    btn.textContent = "Ready";
+    btn.disabled = true;
+  } else {
+    btn.textContent = `Download ${mbText(m.size_mb)}`;
+    btn.disabled = busy;
+    btn.onclick = async () => {
+      try { await jpost("/api/models/download", {}); } catch (e) { toast(e.message); }
+      loadSettings();
+    };
   }
+  li.append(main, btn);
+  ul.append(li);
 
   const d = s.download || {};
   $("dlProgress").classList.toggle("hidden", !busy);
@@ -1366,10 +1355,6 @@ async function loadStorage() {
     ul.append(li);
   }
   box.replaceChildren(head, bar, scale, ul);
-  if (r.shared_bytes) {
-    box.append(el("p", "st-note",
-      `Also using ${r.shared_detail} from another app's folder (not counted above).`));
-  }
 }
 if (OPEN_SETTINGS) setTimeout(() => $("settingsBtn").click(), 0);
 
@@ -1427,24 +1412,15 @@ document.addEventListener("keydown", (e) => {
 async function fillModelBanner() {
   try {
     const sys = await api("/api/system");
-    bannerRec = sys.recommended;
-    const dev = sys.hardware.device || {}, ram = sys.hardware.ram_total_mb;
-    const specs = [dev.chip, ram && `${Math.round(ram / 1024)} GB`].filter(Boolean).join(", ");
-    const what = dev.name ? `this ${dev.name}${specs ? ` (${specs})` : ""}` : "this computer";
-    const label = sys.recommended_label.replace(/\s*\(default\)$/, "");
     $("modelBannerText").textContent =
-      `Before your first lecture, download a speech model. Recommended for ${what}: ` +
-      `${label}, ${mbText(sys.recommended_size_mb)}.`;
-    $("modelBannerGo").textContent = `Download ${label}`;
-    $("modelBannerGo").classList.remove("hidden");
+      `Before your first lecture, download Inkhall's speech model (${mbText(sys.model.size_mb)}, one time). ` +
+      `It turns the audio into text on this computer.`;
   } catch { /* keep the generic text */ }
 }
 $("modelBannerGo").onclick = async () => {
-  if (!bannerRec) return;
-  try { await jpost("/api/models/download", { id: bannerRec }); } catch (e) { return toast(e.message); }
+  try { await jpost("/api/models/download", {}); } catch (e) { return toast(e.message); }
   $("settingsBtn").click();                       // shows the download progress
 };
-$("modelBannerBtn").onclick = () => $("settingsBtn").click();
 $("settingsDlg").addEventListener("close", () => clearTimeout(dlTimer));
 $("dlCancel").onclick = async () => { await jpost("/api/models/download/cancel"); setTimeout(loadSettings, 500); };
 
@@ -1473,8 +1449,8 @@ async function diagnosticsText() {
     `OS: ${hw.os} ${hw.machine}, Python ${hw.python}`,
     `Memory: ${hw.ram_total_mb} MB total, ${hw.ram_available_mb} MB available`,
     `CPU: ${hw.cpu_cores} cores / ${hw.cpu_threads} threads, accelerator ${hw.accelerator}`,
-    `Speech model: ${d.speech_model.file || "none"} (${d.speech_model.why}), ${hw.whisper_threads} threads`,
-    `whisper-cli: ${d.whisper_cli}`, `ffmpeg: ${d.ffmpeg}`,
+    `Speech model: ${d.speech_model.file || "none"} (${d.speech_model.why}), ${hw.asr_threads} threads`,
+    `ffmpeg: ${d.ffmpeg}`,
     `Browser: ${navigator.userAgent}`,
   ].join("\n");
 }

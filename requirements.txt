@@ -5,3 +5,5 @@ waitress>=3.0
 sounddevice>=0.5
 numpy>=1.26
 psutil>=5.9
+# Speech-to-text engine for the one speech model (Parakeet, ONNX).
+sherpa-onnx>=2.0
