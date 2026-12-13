@@ -33,7 +33,7 @@ texts are in the `licenses` folder and `THIRD_PARTY_LICENSES.txt` next to
 | [Python](https://www.python.org) embeddable package | 3.12.10 | PSF License |
 | Python packages (table below) | | as listed |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) Windows binaries | b5454 | MIT |
-| [FFmpeg](https://ffmpeg.org) LGPL shared build by [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) | n8.1.3-24-g92611900bb | LGPL-2.1-or-later |
+| [FFmpeg](https://ffmpeg.org) LGPL shared build by [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) | n8.1.4-18-g22b33bc196 | LGPL-2.1-or-later |
 | Microsoft Visual C++ runtime (`msvcp140.dll`, `vcomp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) | 14.51 | © Microsoft Corporation; redistributable files under Microsoft's Visual C++ Redistributable terms |
 
 ### FFmpeg source code
@@ -43,12 +43,12 @@ versions Inkhall ships:
 
 - **Mac app:** tag `n8.1.3`, <https://github.com/FFmpeg/FFmpeg/tree/n8.1.3>,
   configured as in `packaging/macos/build_app.py`.
-- **Windows beta:** BtbN's `lgpl-shared` build of commit `92611900bb`
-  (n8.1.3-24-g92611900bb),
-  <https://github.com/FFmpeg/FFmpeg/tree/92611900bb112123e9bf997fdcc2d78e4c4922fc>.
+- **Windows beta:** BtbN's `lgpl-shared` build of commit `22b33bc196`
+  (n8.1.4-18-g22b33bc196),
+  <https://github.com/FFmpeg/FFmpeg/tree/22b33bc19642b4bb46470fb06dd78706c07d8eb9>.
   The scripts that built it, which pin the libraries it includes, are
-  <https://github.com/BtbN/FFmpeg-Builds/tree/b4a2b1d7cc241786eb8e2b588a7ade40cad48bbd>
-  (release `autobuild-2026-10-27-18-38`).
+  <https://github.com/BtbN/FFmpeg-Builds/tree/572b5a81cf03f3b5cee8763e21d8bac1201edf0b>
+  (release `autobuild-2026-12-13-12-49`).
 
 A copy of the FFmpeg source is attached to every Inkhall release that bundles
 it. Inkhall runs FFmpeg as separate programs, so you can replace them with your

@@ -31,8 +31,8 @@ PINS = {
     "whisper": "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip",
     # BtbN prunes dated builds after a few weeks; when this 404s, move to a
     # newer autobuild tag and refresh its hash in windows-pins.json.
-    "ffmpeg": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-27-18-38/"
-              "ffmpeg-n8.1.3-24-g92611900bb-win64-lgpl-shared-8.1.zip",
+    "ffmpeg": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-13-12-49/"
+              "ffmpeg-n8.1.4-18-g22b33bc196-win64-lgpl-shared-8.1.zip",
 }
 SHA_FILE = Path(__file__).with_name("windows-pins.json")
 MSVC_RUNTIME = "14.51.36231"
