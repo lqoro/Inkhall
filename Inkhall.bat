@@ -1,6 +1,6 @@
 @echo off
 rem Windows launcher (experimental). First run creates a private Python
-rem environment and installs the dependencies, then starts Lectern.
+rem environment and installs the dependencies, then starts Inkhall.
 cd /d "%~dp0"
 if not exist .venv\Scripts\python.exe (
   py -3 -m venv .venv || goto :nopython

@@ -1,6 +1,6 @@
 """Speech-model catalogue, selection and download.
 
-Lectern no longer assumes a model file already sits in some other app's folder.
+Inkhall no longer assumes a model file already sits in some other app's folder.
 It looks in its own models directory first, then in the legacy location, picks
 the best installed model that suits this machine, and can fetch a smaller or
 larger one on request. Nothing is downloaded unless the user asks for it.
@@ -11,24 +11,43 @@ not measurements: the benchmark has no CPU-only run yet.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
 import os
+import ssl
 import threading
+import platform
+import shutil
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import config, hardware, storage
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """The packaged Mac app has no system certificate store of its own, so
+    HTTPS downloads trust the CA bundle that ships inside it (certifi)."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
 
 log = logging.getLogger(__name__)
 
 BASE_URL = os.environ.get(
     "LECTERN_MODEL_BASE_URL",
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/main")
+
+# Parakeet is a folder of CoreML models, shipped as one zip on an Inkhall GitHub release.
+ASSET_URL = os.environ.get("LECTERN_MODEL_BASE_URL",
+                           "https://github.com/lqoro/Lectern/releases/download/models-v1")
 
 LEGACY_DIR = Path.home() / ".localflow" / "models"
 # A developer's benchmark downloads (bench/models, not in the repo) live here; use them rather than
@@ -58,36 +77,37 @@ class Model:
     # SHA-256 of `file` as published (Hugging Face LFS oid). A download that
     # does not match is never installed.
     sha256: str = ""
+    # Set for a model published as a zip on an Inkhall GitHub release (CoreML needs a folder, which a
+    # single Hugging Face file cannot be): `size_mb` and `sha256` then describe the zip, and
+    # `required` lists the paths (relative to MODELS_DIR) that must exist once it is unpacked.
+    asset: str = ""
+    required: tuple[str, ...] = ()
+    apple_only: bool = False         # runs only on Apple Silicon (the Neural Engine)
+    min_macos: int = 0
+
+    @property
+    def is_folder(self) -> bool:
+        """The model itself is a CoreML folder (Parakeet), not a ggml file."""
+        return not self.file.endswith(".bin")
 
 
-# Ordered best-quality first. Measured 2026-10-26 on an M1:
-# the q5_1 builds of tiny/base/small are ~60% smaller, 15-25% faster and use
-# 30-45% less RAM than the full-precision files, with no loss on the
-# agreement measure, so they are what Lectern downloads. CPU-only speeds on
-# the M1's CPU: tiny 74x, base 30x, small 10x, turbo 3.1x, large 1.2x real time.
+# Inkhall ships ONE speech model: NVIDIA Parakeet TDT 0.6B v3.
 CATALOG: tuple[Model, ...] = (
-    Model("large-v3-q5_0", "ggml-large-v3-q5_0.bin", 1081, 1507, 5,
-          "Most accurate", "Slowest. Needs a strong machine with 16 GB or more.",
-          xrt_gpu=6.1, xrt_cpu=1.2,
-          sha256="d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"),
-    Model("large-v3-turbo-q5_0", "ggml-large-v3-turbo-q5_0.bin", 574, 736, 4,
-          "Balanced (default)", "Near-large accuracy at about twice the speed.",
-          xrt_gpu=9.0, xrt_cpu=3.1,
-          sha256="394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
-    Model("small.en", "ggml-small.en-q5_1.bin", 190, 382, 3,
-          "Light", "Good for older or low-memory computers. English only.",
-          alts=(("ggml-small.en.bin", 488),), xrt_gpu=23.2, xrt_cpu=10.4,
-          sha256="bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"),
-    Model("base.en", "ggml-base.en-q5_1.bin", 60, 208, 2,
-          "Very light", "Fast on weak machines; more mistakes. English only.",
-          alts=(("ggml-base.en.bin", 148),), xrt_gpu=57.2, xrt_cpu=29.8,
-          sha256="4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"),
-    Model("tiny.en", "ggml-tiny.en-q5_1.bin", 32, 185, 1,
-          "Minimal", "For very old machines. Expect many mistakes. English only.",
-          alts=(("ggml-tiny.en.bin", 78),), xrt_gpu=72.9, xrt_cpu=73.7,
-          sha256="c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b"),
+    # NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), CoreML conversion by FluidInference, run by
+    # bin/fluidaudiocli on the Neural Engine. Apple Silicon and macOS 14+ only. Recommended there
+    # when the engine is on disk (see recommend()). Measured 2026-11-11, 10 min of lecture, warm:
+    # M1 Pro 3.6 s / 0.16 GB, M4 2.2 s, against 26-34 s for the Whisper turbo builds; 9.8% word
+    # disagreement with Whisper large-v3 (turbo q5_0: 7.2%, q4_0: 8.5%).
+    Model("parakeet-tdt-0.6b-v3-coreml", "parakeet-tdt-0.6b-v3-coreml", 555, 400, 4,
+          "Fastest (Parakeet)", "Several times faster than the Whisper models, with slightly more "
+          "mistakes. Uses the Neural Engine of Apple chips. Covers 25 European languages, English included.",
+          xrt_gpu=153.0, xrt_cpu=0.0, asset="parakeet-tdt-0.6b-v3-coreml.zip",
+          required=("parakeet-tdt-0.6b-v3-coreml/config.json",),
+          apple_only=True, min_macos=14,
+          sha256="dc345e55f08452b3cdefd23602b32f906322a6d95387249fafb5a97fd51a853b"),
 )
 BY_ID = {m.id: m for m in CATALOG}
+PARAKEET_ID = "parakeet-tdt-0.6b-v3-coreml"
 
 
 # --------------------------------------------------------------- settings
@@ -119,6 +139,10 @@ def installed_path(model: Model) -> Path | None:
     for fname, size_mb in ((model.file, model.size_mb), *model.alts):
         for d in search_dirs():
             p = d / fname
+            if model.asset:                       # only a model once everything in the zip is unpacked
+                if all((d / r).exists() for r in model.required):
+                    return p
+                continue
             # A partial or truncated file must not count as installed.
             if p.is_file() and p.stat().st_size >= size_mb * _MB * 0.9:
                 return p
@@ -141,24 +165,36 @@ def effective_mb(hw: dict) -> int:
     return hw.get("ram_effective_mb") or hw.get("ram_total_mb") or 0
 
 
+def _macos_major(hw: dict) -> int:
+    try:
+        return int(str(hw.get("macos") or "0").split(".")[0])
+    except ValueError:
+        return 0
+
+
+def available(model: Model, hw: dict) -> bool:
+    """Whether this computer can run `model` at all (the list shows only what it can)."""
+    if model.apple_only and hw.get("accelerator") != "metal":
+        return False
+    return not model.min_macos or _macos_major(hw) >= model.min_macos
+
+
+def needs_newer_macos(model: Model, hw: dict) -> bool:
+    """An Apple Silicon Mac that could run `model` if it had a newer macOS.
+    The list shows these greyed out, with the reason, instead of hiding them."""
+    return (not available(model, hw) and hw.get("accelerator") == "metal"
+            and bool(model.min_macos))
+
+
+def fluidaudio_present() -> bool:
+    """The Parakeet engine (fluidaudiocli) is an executable file on disk."""
+    cli = config.FLUIDAUDIO_CLI
+    return os.path.isfile(cli) and os.access(cli, os.X_OK)
+
+
 def recommend(hw: dict | None = None) -> Model:
-    hw = hw or hardware.snapshot()
-    ram_gb = effective_mb(hw) / 1024
-    accel = hw.get("accelerator") or "cpu"
-    cores = hw.get("cpu_cores") or 2
-    if accel != "cpu":
-        if ram_gb >= 8:
-            return BY_ID["large-v3-turbo-q5_0"]
-        return BY_ID["small.en"]
-    # CPU only. Turbo ran at 3.1x real time on the M1's CPU (an hour of
-    # lecture in ~20 min); an older CPU is slower, so only a big one gets it.
-    if ram_gb >= 16 and cores >= 8:
-        return BY_ID["large-v3-turbo-q5_0"]
-    if ram_gb >= 8 and cores >= 6:
-        return BY_ID["small.en"]
-    if ram_gb >= 4:
-        return BY_ID["base.en"]
-    return BY_ID["tiny.en"]
+    """The one model."""
+    return BY_ID[PARAKEET_ID]
 
 
 # Real lectures ran slower than the 5-minute benchmark (a loaded machine,
@@ -193,49 +229,20 @@ def device_label(hw: dict) -> str:
 
 def recommend_why(m: Model, hw: dict) -> str:
     """One sentence on why `m` suits this machine."""
-    ram_gb = round((hw.get("ram_total_mb") or 0) / 1024)
-    cores = hw.get("cpu_cores") or 0
     mins = minutes_per_hour(m, hw)
     took = f" An hour of lecture should take about {mins} min to transcribe." if mins else ""
-    if hw.get("accelerator") == "metal":
-        base = (f"Apple chip with {ram_gb} GB: enough for the balanced model, which runs on the GPU."
-                if m.id == "large-v3-turbo-q5_0" else
-                f"Apple chip with {ram_gb} GB: a lighter model leaves memory for your other apps.")
-    elif m.id == "large-v3-turbo-q5_0":
-        base = f"{cores} CPU cores and {ram_gb} GB: strong enough for the balanced model without a GPU."
-    else:
-        base = (f"No supported GPU, {cores} CPU cores and {ram_gb} GB: "
-                f"the {m.label.lower()} model keeps transcription reasonably quick.")
-    if hw.get("os") == "Windows":
-        base += " Windows needs about twice the memory a Mac does for the same model."
-    return base + took
+    return ("Parakeet runs on the Neural Engine of your Apple chip and covers 25 European "
+            "languages, English included." + took)
 
 
 def active() -> tuple[Path | None, Model | None, str]:
-    """The model file to transcribe with, plus why it was chosen.
-
-    Order: LECTERN_MODEL (an explicit file) -> the user's saved choice ->
-    the recommended model if installed -> the best installed model that fits
-    this machine -> the smallest installed model. None if nothing is installed.
-    """
+    """The model to transcribe with, plus why. LECTERN_MODEL (a file) is for developers."""
     env = os.environ.get("LECTERN_MODEL")
     if env:
         return Path(env), None, "LECTERN_MODEL"
-    chosen = BY_ID.get(load_settings().get("whisper_model", ""))
-    if chosen and (p := installed_path(chosen)):
-        return p, chosen, "your choice"
-    hw = hardware.snapshot()
-    rec = recommend(hw)
-    if p := installed_path(rec):
-        return p, rec, "recommended for this computer"
-    have = installed()
-    ok = [m for m in have if fits(m, effective_mb(hw) * 2**20 or None)]
-    if ok:
-        m = ok[0]
-        return installed_path(m), m, "best installed model that fits this computer"
-    if have:
-        m = have[-1]
-        return installed_path(m), m, "only model installed"
+    m = BY_ID[PARAKEET_ID]
+    if p := installed_path(m):
+        return p, m, "the Inkhall speech model"
     return None, None, "none installed"
 
 
@@ -269,7 +276,9 @@ def describe() -> dict:
             "fits": fits(m, total),
             "recommended": m.id == rec.id,
             "min_per_hour": minutes_per_hour(m, hw),
-        } for m in CATALOG],
+            "needs_macos": m.min_macos if needs_newer_macos(m, hw) else 0,
+        } for m in CATALOG
+            if available(m, hw) or installed_path(m) or needs_newer_macos(m, hw)],
         "download": DOWNLOADER.status(),
     }
 
@@ -319,28 +328,34 @@ class Downloader:
         except Exception as e:
             log.warning("model download failed: %s", e)
             self._set(running=False, error=str(e)[:300])
+            return
+        try:
+            from . import warmup                 # late: warmup imports this module
+            warmup.WARMER.request(installed_path(model))
+        except Exception:
+            log.exception("could not queue the engine warm-up for %s", model.id)
 
     def _download(self, model: Model) -> None:
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
         dest = MODELS_DIR / model.file
-        part = dest.with_suffix(dest.suffix + ".part")
+        part = MODELS_DIR / ((model.asset or model.file) + ".part")
         have = part.stat().st_size if part.is_file() else 0
 
-        need = model.size_mb * _MB - have
+        need = model.size_mb * _MB - have + (model.size_mb * _MB if model.asset else 0)   # zip + unzipped
         free = hardware_free(MODELS_DIR)
         if free is not None and free < need + 200 * _MB:
             raise DownloadError(
                 f"not enough disk space: need about {need // _MB + 200} MB free")
 
-        req = urllib.request.Request(f"{BASE_URL}/{model.file}")
+        url = f"{ASSET_URL}/{model.asset}" if model.asset else f"{BASE_URL}/{model.file}"
+        req = urllib.request.Request(url)
         if have:
             req.add_header("Range", f"bytes={have}-")
         try:
-            resp = urllib.request.urlopen(req, timeout=30)
+            resp = urllib.request.urlopen(req, timeout=30, context=_ssl_context())
         except urllib.error.HTTPError as e:
             if e.code == 416 and have:           # already complete?
-                _check_model_file(part, model)
-                part.replace(dest)
+                _install(part, dest, model)
                 return
             raise DownloadError(f"download refused: HTTP {e.code}") from e
         except OSError as e:
@@ -370,10 +385,47 @@ class Downloader:
         if have != total:
             raise DownloadError(
                 f"download incomplete ({have} of {total} bytes); run it again to resume")
-        _check_model_file(part, model)
+        _install(part, dest, model)
+
+
+def _install(part: Path, dest: Path, model: Model) -> None:
+    _check_model_file(part, model)
+    if not model.asset:
         part.replace(dest)
+        return
+    _unzip_model(part, model)
+    part.unlink(missing_ok=True)
 
 
+def _unzip_model(zpath: Path, model: Model) -> None:
+    """Unzip into a temporary folder, check everything is there, then move each top-level item into
+    the models folder, so a half-unzipped model never counts as installed."""
+    tmp = MODELS_DIR / (model.asset + ".unzipping")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        with zipfile.ZipFile(zpath) as z:
+            root = tmp.resolve()
+            for name in z.namelist():            # refuse paths that climb out of the folder
+                if not (tmp / name).resolve().is_relative_to(root):
+                    raise DownloadError("the downloaded model has an unsafe file path")
+            z.extractall(tmp)
+        if not all((tmp / r).exists() for r in model.required):
+            raise DownloadError("the downloaded model is missing files. Try the download again.")
+        for item in tmp.iterdir():
+            target = MODELS_DIR / item.name
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink(missing_ok=True)
+            item.rename(target)
+    except (zipfile.BadZipFile, OSError) as e:
+        zpath.unlink(missing_ok=True)
+        raise DownloadError(f"could not unpack the model: {e}") from e
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+_ZIP_MAGIC = b"PK\x03\x04"
 _GGML_MAGIC = b"lmgg"            # whisper.cpp model files start with this
 _SIZE_TOLERANCE = 0.05
 
@@ -386,7 +438,7 @@ def _check_model_file(path: Path, model: Model) -> None:
     expected = model.size_mb * _MB
     with open(path, "rb") as f:
         magic = f.read(4)
-    if magic != _GGML_MAGIC or abs(size - expected) > expected * _SIZE_TOLERANCE:
+    if magic != (_ZIP_MAGIC if model.asset else _GGML_MAGIC) or abs(size - expected) > expected * _SIZE_TOLERANCE:
         path.unlink(missing_ok=True)
         raise DownloadError(
             "the downloaded file is not a valid speech model (a Wi-Fi login page "

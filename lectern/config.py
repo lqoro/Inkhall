@@ -5,8 +5,9 @@ from pathlib import Path
 
 from . import platform_compat as _pc
 
-APP_NAME = "Lectern"
-VERSION = "0.1.1"
+APP_NAME = "Inkhall"
+DATA_DIR_NAME = "Lectern"   # the on-disk folder keeps its old name so existing libraries are found
+VERSION = "0.3.4"
 
 # --- paths -------------------------------------------------------------
 # TRUTH: plain files, visible in Finder, outlive the app.
@@ -19,7 +20,7 @@ TRASH_DIR = LECTURES_ROOT / ".trash"
 # DERIVED: rebuildable index. Safe to delete at any time.
 # LECTERN_SUPPORT points a test copy at its own index/logs/helper binary.
 SUPPORT_DIR = (Path(os.environ["LECTERN_SUPPORT"]) if os.environ.get("LECTERN_SUPPORT")
-               else _pc.support_dir(APP_NAME))
+               else _pc.support_dir(DATA_DIR_NAME))
 INDEX_DB = SUPPORT_DIR / "index.sqlite3"
 LOG_DIR = SUPPORT_DIR / "logs"
 
@@ -27,6 +28,10 @@ LOG_DIR = SUPPORT_DIR / "logs"
 FFMPEG = _pc.find_binary("ffmpeg", "LECTERN_FFMPEG", ("/opt/homebrew/bin/ffmpeg",))
 FFPROBE = _pc.find_binary("ffprobe", "LECTERN_FFPROBE", ("/opt/homebrew/bin/ffprobe",))
 WHISPER_CLI = _pc.find_binary("whisper-cli", "LECTERN_WHISPER", ("/opt/homebrew/bin/whisper-cli",))
+# FluidAudio's CLI runs NVIDIA Parakeet on the Neural Engine (CoreML), Apple Silicon + macOS 14.
+# Used when the active model is a CoreML folder; see transcribe.run_whisper.
+FLUIDAUDIO_CLI = _pc.find_binary("fluidaudiocli", "LECTERN_FLUIDAUDIO", (
+    str(Path(__file__).resolve().parent.parent / "bin" / "fluidaudio" / "fluidaudiocli"),))
 # The speech model is chosen at run time by models.active(); see models.py.
 
 # Native capture helper (see lectern_capture.swift for why ffmpeg's
@@ -62,20 +67,11 @@ ARCHIVE_MUXER = "ipod"        # what ffmpeg picks for .m4a; must be explicit for
 # per-token ms offsets inside readable sentence segments. No --vad: output_json
 # reads raw token structs that are never remapped to the original timeline.
 # Thread count is chosen at run time by hardware.whisper_threads().
-WHISPER_BEAM = 1             # greedy; beam search is not worth its cost here
+# Run the Core ML engine once in the background so its compile cache exists
+# before the first lecture (see warmup.py). LECTERN_WARMUP=0 turns it off.
+WARMUP = os.environ.get("LECTERN_WARMUP", "1") != "0"
+WHISPER_BEAM = 1            # greedy; beam search is not worth its cost here
 WHISPER_LANG = "en"
-
-# --- local LLM for study notes ----------------------------------------
-# qwen2.5:3b has 36 layers with only 2 KV heads, so its KV cache costs ~36 KiB
-# per token -- 3x cheaper than llama3.2:3b at the same context. At num_ctx 8192
-# that is ~288 MiB of KV on top of 1.9 GB of weights.
-# Note: Qwen Research License, fine for personal coursework.
-LLM_MODEL = os.environ.get("LECTERN_LLM", "qwen2.5:3b")
-LLM_NUM_CTX = int(os.environ.get("LECTERN_NUM_CTX", "8192"))
-# Kept loaded only between the chunks of one lecture; notes.generate() unloads
-# it explicitly at the end, so 2.3 GB never stays resident on an 8 GB machine.
-LLM_KEEP_ALIVE = "2m"
-
 
 # --- server ------------------------------------------------------------
 # 8465 is taken by the user's existing LocalFlow app.
@@ -127,8 +123,18 @@ MIN_FREE_BYTES_START = 2 * 1024**3    # refuse to start recording below 2 GB
 MIN_FREE_BYTES_STOP = 500 * 1024**2   # stop gracefully below 500 MB
 
 
+_ensured: tuple[Path, ...] | None = None
+
+
 def ensure_dirs() -> None:
-    for d in (LECTURES_ROOT, TRASH_DIR, SUPPORT_DIR, LOG_DIR):
+    """Create the app's folders. Called on nearly every request, so after the
+    first time for these paths it only checks that .trash is still there (one
+    stat), and does the full job again if it was deleted or a path changed."""
+    global _ensured
+    key = (LECTURES_ROOT, TRASH_DIR, SUPPORT_DIR, LOG_DIR)
+    if _ensured == key and TRASH_DIR.is_dir():
+        return
+    for d in key:
         d.mkdir(parents=True, exist_ok=True)
     marker = TRASH_DIR / ".metadata_never_index"
     if not marker.exists():
@@ -136,6 +142,7 @@ def ensure_dirs() -> None:
     readme = LECTURES_ROOT / "README.txt"
     if not readme.exists():
         readme.write_text(_README)
+    _ensured = key
 
 
 _README = """\
@@ -154,7 +161,7 @@ Each lecture is one folder named YYYY-MM-DD_HHMM_title. Inside:
   .work/           temporary files, removed once the recording is safely
                    archived. Safe to ignore.
 
-Nothing here needs the app to be readable. If you delete Lectern entirely,
+Nothing here needs the app to be readable. If you delete Inkhall entirely,
 every recording, transcript and note stays exactly where it is, in formats
 that any Mac can open.
 

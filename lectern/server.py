@@ -17,7 +17,7 @@ from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
-from . import audio, config, importer, models, storage, usage
+from . import audio, config, importer, live, models, storage, usage, warmup
 from .pipeline import PIPELINE
 from .recorder import RECORDER, RecorderBusy
 from .storage import Lecture
@@ -80,7 +80,7 @@ def require_token():
     if secrets.compare_digest(given.encode(), tok.encode()):
         return None
     return Response(
-        "Lectern is running in network mode. Open the link shown in the "
+        "Inkhall is running in network mode. Open the link shown in the "
         "terminal, which includes your access key.\n", status=403,
         mimetype="text/plain")
 
@@ -146,11 +146,16 @@ def favicon():
 @app.get("/api/status")
 def api_status():
     st = RECORDER.status()
+    if st.get("recording"):
+        st["live"] = live.LIVE.state(st["lecture_id"])
     st["free_bytes"] = storage.free_bytes()
     st["jobs"] = PIPELINE.jobs()
     # A first-run user has no speech model yet; the UI says so up front
     # instead of letting them record a whole lecture that cannot transcribe.
     st["needs_model"] = models.active_path() is None
+    st["version"] = config.VERSION
+    # "warming" while the Core ML engine is being prepared once (warmup.py).
+    st["warmup"] = warmup.WARMER.status()
     return jsonify(st)
 
 
@@ -258,7 +263,7 @@ REPO_DIR = WEB_DIR.parent
 LEGAL_DOCS = {"license": "LICENSE", "notices": "THIRD_PARTY_NOTICES.md",
               "privacy": "PRIVACY.md", "terms": "TERMS.md",
               "texts": "THIRD_PARTY_LICENSES.txt"}   # written by the packaging scripts
-NO_TEXTS = ("Full licence texts are bundled with the Lectern downloads. In a source "
+NO_TEXTS = ("Full licence texts are bundled with the Inkhall downloads. In a source "
             "checkout, each package's licence is in its own folder; see "
             "THIRD_PARTY_NOTICES.md for the list.\n")
 # Bump when the first-run recording notice changes materially, so people
@@ -275,9 +280,16 @@ def api_legal(doc: str):
     name = LEGAL_DOCS.get(doc)
     if not name:
         abort(404)
-    if doc == "texts" and not (REPO_DIR / name).is_file():
+    path = REPO_DIR / name             # a fixed name from LEGAL_DOCS, never user input
+    if doc == "texts" and not path.is_file():
         return Response(NO_TEXTS, mimetype="text/plain; charset=utf-8")
-    return send_from_directory(REPO_DIR, name, mimetype="text/plain; charset=utf-8")
+    try:
+        # Small text files: read and close here rather than stream a file
+        # object that is only closed whenever the response is.
+        data = path.read_bytes()
+    except FileNotFoundError:
+        abort(404)
+    return Response(data, mimetype="text/plain; charset=utf-8")
 
 
 @app.get("/api/notice")
@@ -289,6 +301,26 @@ def api_notice_get():
 def api_notice_accept():
     models.save_settings(notice_accepted=NOTICE_VERSION)
     return jsonify({"accepted": True, "version": NOTICE_VERSION})
+
+
+@app.get("/api/whatsnew")
+def api_whatsnew():
+    """Whether to show this version's notes: once per version, never to a brand-new install."""
+    st = models.load_settings()
+    seen = st.get("seen_version")
+    if seen == config.VERSION:
+        return jsonify({"show": False, "version": config.VERSION})
+    if not seen and not st:   # first run on this computer: nothing to catch up on
+        models.save_settings(seen_version=config.VERSION)
+        return jsonify({"show": False, "version": config.VERSION})
+    has_notes = (WEB_DIR / "whatsnew" / f"{config.VERSION}.html").is_file()
+    return jsonify({"show": has_notes, "version": config.VERSION})
+
+
+@app.post("/api/whatsnew/seen")
+def api_whatsnew_seen():
+    models.save_settings(seen_version=config.VERSION)
+    return jsonify({"ok": True})
 
 
 def quick_title(now: datetime | None = None) -> str:
@@ -311,7 +343,7 @@ def api_record_toggle():
     if not notice_accepted():
         # The menu bar can start a recording without the app ever being
         # opened; the recording-law notice must have been read first.
-        return jsonify({"error": "Open Lectern once to read the recording notice first.",
+        return jsonify({"error": "Open Inkhall once to read the recording notice first.",
                         "kind": "notice"}), 409
     try:
         with _MOVE_LOCK:
@@ -327,6 +359,21 @@ def api_record_toggle():
 
 _SHORTCUT_MODS = ("cmd", "ctrl", "opt", "shift")
 DEFAULT_SHORTCUT = {"enabled": True, "key": "L", "mods": ["cmd"]}
+
+
+@app.get("/api/settings/live")
+def api_live_get():
+    """Transcribe while recording: on/off, and the automatic default."""
+    return jsonify(live.describe())
+
+
+@app.post("/api/settings/live")
+def api_live_set():
+    on = _json_body().get("enabled")
+    if not isinstance(on, bool):
+        return jsonify({"error": "enabled must be true or false"}), 400
+    live.set_enabled(on)
+    return jsonify(live.describe())
 
 
 @app.get("/api/shortcut")
@@ -387,31 +434,14 @@ def api_record_resume():
 @app.get("/api/system")
 def api_system():
     """Hardware, the speech models available, and which one will be used."""
-    return jsonify(models.describe())
-
-
-@app.post("/api/models/select")
-def api_model_select():
-    mid = _json_body().get("id")
-    if mid is not None and not isinstance(mid, str):
-        return jsonify({"error": "unknown model"}), 404
-    if mid is None:                       # clear the choice: back to automatic
-        models.save_settings(whisper_model=None)
-    elif mid not in models.BY_ID:
-        return jsonify({"error": "unknown model"}), 404
-    elif models.installed_path(models.BY_ID[mid]) is None:
-        return jsonify({"error": "that model is not downloaded yet"}), 409
-    else:
-        models.save_settings(whisper_model=mid)
-    return jsonify(models.describe())
+    return jsonify({**models.describe(), "warmup": warmup.WARMER.status()})
 
 
 @app.post("/api/models/download")
 def api_model_download():
-    """Download is always an explicit user action; Lectern never fetches on its own."""
-    mid = _json_body().get("id", "")
+    """Download is always an explicit user action; Inkhall never fetches on its own."""
     try:
-        return jsonify(models.DOWNLOADER.start(mid if isinstance(mid, str) else ""))
+        return jsonify(models.DOWNLOADER.start(models.PARAKEET_ID))
     except KeyError:
         return jsonify({"error": "unknown model"}), 404
 
@@ -424,7 +454,7 @@ def api_model_download_cancel():
 
 @app.get("/api/storage")
 def api_storage():
-    """Disk used by Lectern (lectures, models, app) against the whole disk."""
+    """Disk used by Inkhall (lectures, models, app) against the whole disk."""
     return jsonify(usage.report(force=request.args.get("fresh") == "1"))
 
 
@@ -461,11 +491,17 @@ def api_lecture(lecture_id: str):
 
 @app.get("/api/lecture/<lecture_id>/transcript")
 def api_transcript(lecture_id: str):
+    """The transcript; until it exists, the live draft (same shape, plus
+    "draft": true) if there is one. Conditional, so polling a draft that has
+    not changed costs a 304."""
     lec = _load(lecture_id)
-    if not lec.transcript_path.is_file():
-        return jsonify({"error": "no transcript yet"}), 404
-    return send_file(lec.transcript_path, mimetype="application/json",
-                     conditional=True, max_age=0)
+    for path in (lec.transcript_path, lec.draft_path):
+        try:
+            return send_file(path, mimetype="application/json",
+                             conditional=True, max_age=0)
+        except FileNotFoundError:
+            continue           # the draft is removed once the transcript lands
+    return jsonify({"error": "no transcript yet"}), 404
 
 
 @app.get("/api/lecture/<lecture_id>/notes")
@@ -510,7 +546,8 @@ def api_delete(lecture_id: str):
         if RECORDER.current_lecture_id() == lecture_id:
             return jsonify({"error": "this lecture is currently recording — "
                                      "stop or pause it first"}), 409
-        if PIPELINE.is_running(lecture_id) or lec.manifest().get("state") == "importing":
+        if (PIPELINE.is_running(lecture_id) or live.LIVE.busy(lecture_id)
+                or lec.manifest().get("state") == "importing"):
             return jsonify({"error": "this lecture is still processing — "
                                      "wait for it to finish first"}), 409
         try:
@@ -623,6 +660,7 @@ def api_folder_rename(name: str):
             for l in Lecture.all():            # queued moves follow the rename
                 if l.pending_folder() == old:
                     l.set_pending_folder(new)
+                    _MOVES_WANTED.set()
         return jsonify({"name": new})
     except FileNotFoundError:
         return jsonify({"error": "no such folder"}), 404
@@ -645,6 +683,7 @@ def api_lecture_move(lecture_id: str):
             lec = _load(lecture_id)      # fresh path: a queued move may have run
             if _busy(lec.id):
                 lec.set_pending_folder(None if folder == lec.folder else folder)
+                _MOVES_WANTED.set()
                 return jsonify({**lec.to_summary(), "deferred": True})
             lec.move_to_folder(folder)
     except FileExistsError:
@@ -664,6 +703,12 @@ _MOVE_LOCK = threading.Lock()
 # Set once startup recovery has run. Until then a lecture that looks idle may
 # be one recovery is about to salvage and requeue, so every move is queued.
 _STARTUP_DONE = threading.Event()
+# Set while a queued move may be waiting. Starts set, because a move queued
+# before the last shutdown is still on disk; cleared by a sweep that finds
+# nothing left to apply, so an idle app does not rescan every lecture forever.
+_MOVES_WANTED = threading.Event()
+_MOVES_WANTED.set()
+MOVE_SWEEP_S = 3.0
 
 
 def _busy(lecture_id: str) -> bool:
@@ -674,6 +719,7 @@ def _busy(lecture_id: str) -> bool:
     pipeline being queued)."""
     if (RECORDER.current_lecture_id() == lecture_id
             or PIPELINE.is_running(lecture_id)
+            or live.LIVE.busy(lecture_id)        # the draft of a just-paused lecture
             or not _STARTUP_DONE.is_set()):
         return True
     try:
@@ -687,14 +733,16 @@ def _busy_error(lecture_id: str):
     if RECORDER.current_lecture_id() == lecture_id:
         msg = "this lecture is still recording — stop it first"
     elif not _STARTUP_DONE.is_set():
-        msg = "Lectern is still starting up — try again in a moment"
+        msg = "Inkhall is still starting up — try again in a moment"
     else:
         msg = "this lecture is still importing or processing — wait for it to finish"
     return jsonify({"error": msg}), 409
 
 
 def _apply_pending_moves() -> int:
-    moved = 0
+    moved = left = 0
+    # Cleared before the scan: a move queued while it runs sets it again.
+    _MOVES_WANTED.clear()
     for lec in Lecture.all():
         if lec.pending_folder() is None:
             continue
@@ -706,7 +754,10 @@ def _apply_pending_moves() -> int:
             except (FileNotFoundError, ValueError):
                 continue
             target = lec.pending_folder()
-            if target is None or _busy(lec.id):
+            if target is None:
+                continue
+            if _busy(lec.id):
+                left += 1                # retried once it is idle
                 continue
             try:
                 if target != lec.folder:
@@ -719,17 +770,22 @@ def _apply_pending_moves() -> int:
                             "queued move", lec.id, target)
                 lec.set_pending_folder(None)
             except OSError:
+                left += 1
                 log.exception("queued move of %s failed; will retry", lec.id)
+    if left:
+        _MOVES_WANTED.set()
     return moved
 
 
 def _move_sweeper() -> None:
     _STARTUP_DONE.wait()
     while True:
-        time.sleep(3.0)
+        _MOVES_WANTED.wait()             # idle until a move is queued
+        time.sleep(MOVE_SWEEP_S)
         try:
             _apply_pending_moves()
         except Exception:
+            _MOVES_WANTED.set()          # try again next round
             log.exception("pending-move sweep failed")
 
 
@@ -745,7 +801,7 @@ def _startup_maintenance() -> None:
         app.logger.exception("capture helper build failed")
     try:
         ids = recovery.run_startup_recovery(PIPELINE.submit, PIPELINE.submit_import,
-                                           PIPELINE.is_running)
+                                           PIPELINE.is_running, PIPELINE.submit_notes)
         if ids:
             app.logger.warning("recovered interrupted lectures: %s", ids)
     except Exception:
@@ -768,4 +824,6 @@ def create_app() -> Flask:
         app.logger.warning("adopted in-progress recording: %s", adopted)
     threading.Thread(target=_startup_maintenance, daemon=True).start()
     threading.Thread(target=_move_sweeper, daemon=True).start()
+    # Background and low priority; waits for recovery, recording and transcription.
+    warmup.WARMER.request(delay=warmup.START_DELAY_S)
     return app
