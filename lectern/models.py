@@ -1,6 +1,6 @@
 """Speech-model catalogue, selection and download.
 
-Lectern no longer assumes a model file already sits in some other app's folder.
+Inkhall no longer assumes a model file already sits in some other app's folder.
 It looks in its own models directory first, then in the legacy location, picks
 the best installed model that suits this machine, and can fetch a smaller or
 larger one on request. Nothing is downloaded unless the user asks for it.
@@ -63,7 +63,7 @@ class Model:
 # Ordered best-quality first. Measured 2026-10-26 on an M1:
 # the q5_1 builds of tiny/base/small are ~60% smaller, 15-25% faster and use
 # 30-45% less RAM than the full-precision files, with no loss on the
-# agreement measure, so they are what Lectern downloads. CPU-only speeds on
+# agreement measure, so they are what Inkhall downloads. CPU-only speeds on
 # the M1's CPU: tiny 74x, base 30x, small 10x, turbo 3.1x, large 1.2x real time.
 CATALOG: tuple[Model, ...] = (
     Model("large-v3-q5_0", "ggml-large-v3-q5_0.bin", 1081, 1507, 5,

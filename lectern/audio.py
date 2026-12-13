@@ -57,7 +57,7 @@ class PreflightError(RuntimeError):
 def _ffmpeg_missing() -> PreflightError:
     return PreflightError(
         "ffmpeg_missing", "ffmpeg is not installed.",
-        "On a Mac: brew install ffmpeg (or run ./install.sh), then restart Lectern.")
+        "On a Mac: brew install ffmpeg (or run ./install.sh), then restart Inkhall.")
 
 
 # Enumeration is slow and variable: measured 4.96 s on the first call in a fresh
@@ -134,7 +134,7 @@ def _list_portable(timeout: float) -> list[Device]:
     if proc.returncode == capture_py_exit_no_lib():
         raise PreflightError(
             "device_error", "The audio library is not installed.",
-            "Run:  pip install sounddevice numpy   (then restart Lectern)")
+            "Run:  pip install sounddevice numpy   (then restart Inkhall)")
     if proc.returncode != 0:
         raise PreflightError("device_error", "Could not list audio devices.",
                              proc.stderr.strip()[-800:])
@@ -260,7 +260,7 @@ def _probe_portable(device: Device, seconds: float) -> dict:
         if proc.returncode == capture_py_exit_no_lib():
             raise PreflightError(
                 "device_error", "The audio library is not installed.",
-                "Run:  pip install sounddevice numpy   (then restart Lectern)")
+                "Run:  pip install sounddevice numpy   (then restart Inkhall)")
         if proc.returncode != 0 or not wav.exists() or wav.stat().st_size <= 44:
             msg = ("The microphone could not be opened."
                    if proc.returncode == 3 else "The microphone test failed.")

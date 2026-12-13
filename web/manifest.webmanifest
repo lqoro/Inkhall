@@ -1,6 +1,6 @@
 {
-  "name": "Lectern — Lecture Notes",
-  "short_name": "Lectern",
+  "name": "Inkhall — Lecture Notes",
+  "short_name": "Inkhall",
   "description": "Record lectures, transcribe them on-device, and click any word to jump the audio there.",
   "start_url": "/",
   "scope": "/",

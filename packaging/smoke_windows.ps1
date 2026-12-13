@@ -35,7 +35,7 @@ $tts.Speak("Today we are talking about mitochondria. Mitochondria convert energy
            "The inner membrane folds into ridges. This process is called cellular respiration, and it happens in three stages.")
 $tts.Dispose()
 
-Step "start Lectern"
+Step "start Inkhall"
 $env:LECTERN_ROOT = "$work\Lectures"; $env:LECTERN_SUPPORT = "$work\support"
 $env:LECTERN_BIN_DIR = $bin; $env:LECTERN_MODEL = $model; $env:LECTERN_NOTES = "extractive"
 $env:LECTERN_PORT = "$Port"
@@ -47,6 +47,19 @@ foreach ($i in 1..60) { try { Invoke-RestMethod "$base/api/status" | Out-Null; $
 if (-not $up) { Fail "server did not answer on $base" }
 $status = Invoke-RestMethod "$base/api/status"
 if ($status.needs_model) { Fail "server does not see the speech model" }
+
+Step "the new name, where a person sees it"
+if ((Split-Path $App -Leaf) -notlike "Inkhall-*") { Fail "the unzipped folder is not named Inkhall-..." }
+if (-not (Test-Path (Join-Path $App "Inkhall.bat"))) { Fail "no Inkhall.bat" }
+$page = (Invoke-WebRequest "$base/" -UseBasicParsing).Content
+if ($page -notmatch "<title>Inkhall</title>") { Fail "the window title is not Inkhall" }
+$about = (Invoke-RestMethod "$base/api/diagnostics").app
+if ($about -notlike "Inkhall *") { Fail "Settings shows '$about'" }
+# Text a person reads: the console window, the read-me, the page and its install name.
+$seen = @(Select-String -Path (Join-Path $App "Inkhall.bat") -Pattern "^\s*(title|echo)\b.*lectern")
+$seen += @(Select-String -Path (Join-Path $App "READ ME FIRST.txt"), (Join-Path $App "web\index.html"), (Join-Path $App "web\manifest.webmanifest") -Pattern "lectern")
+if ($seen) { $seen | ForEach-Object { Write-Host $_ }; Fail "the old name is still visible" }
+Write-Host "name ok: $about"
 
 try {
   Step "import and process"

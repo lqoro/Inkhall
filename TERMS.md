@@ -1,6 +1,6 @@
 # Terms of use and recording notice
 
-By using Lectern you agree to the following. Lectern is free, open-source
+By using Inkhall you agree to the following. Inkhall is free, open-source
 software provided under the MIT License (see `LICENSE`).
 
 ## 1. You are responsible for what you record
@@ -25,25 +25,25 @@ Before you record or import a lecture:
 - use recordings for your own study, and don't share or publish them without
   permission.
 
-Lectern does not check any of this for you. This notice is general
+Inkhall does not check any of this for you. This notice is general
 information, **not legal advice**.
 
 ## 2. Transcripts and notes can be wrong
 
 Speech recognition and AI-written notes make mistakes: misheard words, missed
 sentences, wrong terms or numbers. Always check important details against the
-recording or your course materials. Do not rely on Lectern alone for medical,
+recording or your course materials. Do not rely on Inkhall alone for medical,
 clinical, legal, safety or exam-critical information.
 
 ## 3. No warranty
 
-Lectern is provided "as is", without warranty of any kind, as set out in the
+Inkhall is provided "as is", without warranty of any kind, as set out in the
 MIT License. Keep your own backups of recordings that matter to you; the
 developers are not liable for lost or damaged recordings or any other loss.
 
 ## 4. Third-party software
 
-Lectern bundles or relies on software and models with their own licences; see
+Inkhall bundles or relies on software and models with their own licences; see
 `THIRD_PARTY_NOTICES.md` and, in the downloads, the full texts in
 `THIRD_PARTY_LICENSES.txt`. In particular, the optional notes model
 (`qwen2.5:3b`) is licensed for research and evaluation use only.
@@ -52,21 +52,21 @@ Lectern bundles or relies on software and models with their own licences; see
 
 Builds marked beta (including the Windows version) are early and less tested.
 Until the Mac app is notarized by Apple, macOS asks you to confirm before it
-opens. Download Lectern only from the official GitHub releases page
-(https://github.com/lqoro/Lectern/releases) or the Lectern website, and check
+opens. Download Inkhall only from the official GitHub releases page
+(https://github.com/lqoro/Inkhall/releases) or the Inkhall website, and check
 the SHA-256 checksums listed with each release.
 
 ## 6. Donations
 
 Donations (through Ko-fi) are voluntary gifts to support development. They do
-not buy a licence, features, support or any other benefit, and Lectern stays
+not buy a licence, features, support or any other benefit, and Inkhall stays
 free whether or not you donate. Payments are handled by Ko-fi under its own
 terms; refunds, if any, follow Ko-fi's policies.
 
 ## 7. Trademarks
 
 Apple, Mac and macOS are trademarks of Apple Inc. Windows is a trademark of
-Microsoft Corporation. Lectern is an independent project, not affiliated with
+Microsoft Corporation. Inkhall is an independent project, not affiliated with
 or endorsed by them, OpenAI, or any school or university.
 
 ## 8. Changes

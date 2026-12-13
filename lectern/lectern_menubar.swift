@@ -1,15 +1,15 @@
-// Lectern menu bar helper (macOS).
+// Inkhall menu bar helper (macOS).
 //
 // A small status-bar app that lets you start and stop a recording with one
-// global shortcut (default ⌘L) without opening Lectern. It only talks to the
-// local Lectern server over HTTP on 127.0.0.1, and starts that server if it is
+// global shortcut (default ⌘L) without opening Inkhall. It only talks to the
+// local Inkhall server over HTTP on 127.0.0.1, and starts that server if it is
 // not running. Built and installed by `python -m lectern.menubar install`.
 //
 //   * global hotkey via Carbon RegisterEventHotKey: no Accessibility permission
 //   * the shortcut is read from GET /api/shortcut and re-registered on change
 //   * start = POST /api/record/toggle (auto-titled, no dialog), same key stops
 //
-// Usage: LecternMenu --repo <path to the Lectern folder> [--port 8477]
+// Usage: LecternMenu --repo <path to the Inkhall folder> [--port 8477]
 
 import AppKit
 import Carbon.HIToolbox
@@ -47,7 +47,7 @@ func request(_ path: String, method: String = "GET", body: [String: Any]? = nil,
     }.resume()
 }
 
-/// Start the Lectern server if nothing answers, then call `then(ok)`.
+/// Start the Inkhall server if nothing answers, then call `then(ok)`.
 func ensureServer(_ then: @escaping (Bool) -> Void) {
     request("api/status", timeout: 1.5) { _, code in
         if code == 200 { return then(true) }
@@ -184,7 +184,7 @@ final class Controller: NSObject, NSMenuDelegate {
     func render() {
         guard let button = item.button else { return }
         let symbol = recording ? "record.circle.fill" : "mic"
-        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "Lectern")
+        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "Inkhall")
         img?.isTemplate = !recording
         button.image = img
         button.contentTintColor = recording ? .systemRed : nil
@@ -204,7 +204,7 @@ final class Controller: NSObject, NSMenuDelegate {
         busy = true
         let wasRecording = recording
         ensureServer { ok in
-            guard ok else { self.busy = false; return self.alert("Lectern isn't running and could not be started.") }
+            guard ok else { self.busy = false; return self.alert("Inkhall isn't running and could not be started.") }
             request("api/record/toggle", method: "POST", timeout: 30) { json, code in
                 self.busy = false
                 if code == 200 {
@@ -266,8 +266,8 @@ final class Controller: NSObject, NSMenuDelegate {
         }
         let keyHint = current.enabled ? "   \(current.label)" : ""
         if !online {
-            _ = add("Lectern is not running", nil)
-            _ = add("Start Lectern", #selector(openApp))
+            _ = add("Inkhall is not running", nil)
+            _ = add("Start Inkhall", #selector(openApp))
         } else if recording {
             _ = add("Recording: \(status["title"] as? String ?? "")", nil)
             _ = add("Stop & transcribe\(keyHint)", #selector(toggleAction))
@@ -282,7 +282,7 @@ final class Controller: NSObject, NSMenuDelegate {
             _ = add("Shortcut \(current.label) is taken by another app", nil)
         }
         menu.addItem(.separator())
-        _ = add("Open Lectern", #selector(openApp))
+        _ = add("Open Inkhall", #selector(openApp))
         _ = add("Change shortcut…", #selector(openShortcutSettings))
         menu.addItem(.separator())
         _ = add("Quit menu bar helper", #selector(quit))

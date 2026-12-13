@@ -1,0 +1,51 @@
+name: windows-beta
+# Builds the self-contained Inkhall Windows beta zip on a real Windows machine and runs it end to
+# end (bundled Python, ffmpeg and whisper; start, name check, import, transcribe, export, archive).
+# Nothing is published: the zip is kept as a run artifact for review.
+on:
+  push:
+    branches: [main, "feat/inkhall-windows"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unittest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: PortAudio (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+
+  windows-beta:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python packaging/build_windows.py
+      - name: Unzip the beta
+        shell: pwsh
+        run: Expand-Archive (Get-Item dist/*.zip).FullName -DestinationPath "$env:RUNNER_TEMP/beta"
+      - name: Start it and run it end to end
+        shell: pwsh
+        run: ./packaging/smoke_windows.ps1 -App (Get-Item "$env:RUNNER_TEMP/beta/*").FullName
+      - name: sha256
+        shell: pwsh
+        run: Get-FileHash dist/*.zip -Algorithm SHA256 | Format-List Path, Hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkhall-windows-beta
+          path: dist/*.zip
+          retention-days: 30

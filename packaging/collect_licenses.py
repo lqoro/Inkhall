@@ -1,4 +1,4 @@
-"""Write THIRD_PARTY_LICENSES.txt: the full licence text of everything a Lectern
+"""Write THIRD_PARTY_LICENSES.txt: the full licence text of everything a Inkhall
 download bundles, so the app can show it and the licences' notice terms are met.
 
     python packaging/collect_licenses.py --site-packages DIR --python-license FILE \
@@ -54,7 +54,7 @@ def main() -> int:
     ap.add_argument("--extra", action="append", default=[], help='"Title=path"')
     a = ap.parse_args()
 
-    parts = ["Lectern bundles the third-party software below. Each part keeps its own "
+    parts = ["Inkhall bundles the third-party software below. Each part keeps its own "
              "licence, reproduced here in full. A summary is in THIRD_PARTY_NOTICES.md.\n",
              section("Python", [a.python_license])]
     missing = []

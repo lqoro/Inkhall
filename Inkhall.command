@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-click to start Lectern and open it.
+# Double-click to start Inkhall and open it.
 cd "$(dirname "$0")" || exit 1
 PORT="${LECTERN_PORT:-8477}"
 if ! curl -s -m 2 "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1; then

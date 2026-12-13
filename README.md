@@ -1,4 +1,4 @@
-# Lectern
+# Inkhall
 
 On-device lecture recorder, transcriber and click-to-jump player.
 Everything runs locally on your Mac — no cloud, no API keys, no account.
@@ -13,14 +13,14 @@ signed `.app` yet.
 You need [Homebrew](https://brew.sh). Then:
 
 ```bash
-git clone https://github.com/lqoro/Lectern.git
-cd Lectern
+git clone https://github.com/lqoro/Inkhall.git
+cd Inkhall
 ./install.sh            # whisper.cpp, ffmpeg, Python env
 ./install.sh --notes    # optional: AI study notes via Ollama (~2 GB, best with 8 GB+ RAM; research-licence model)
 ```
 
 Or download the source zip from the
-[latest release](https://github.com/lqoro/Lectern/releases/latest), unzip it,
+[latest release](https://github.com/lqoro/Inkhall/releases/latest), unzip it,
 and run `./install.sh` inside the folder. If macOS blocks a script, right-click
 it ▸ **Open**.
 
@@ -43,7 +43,7 @@ The speed is remembered for every lecture.
 ```
 
 adds a mic icon to the menu bar and a global shortcut, **⌘L** by default. Press it
-anywhere — Lectern doesn't need to be open — and a recording starts at once, titled
+anywhere — Inkhall doesn't need to be open — and a recording starts at once, titled
 with the date and time (`102626 2:20 PM`). Press it again to stop and transcribe.
 The menu also has Pause / Continue. Change or turn off the shortcut in
 **Settings (⚙) ▸ Quick record**. Note that ⌘L normally jumps to a browser's address
@@ -53,7 +53,7 @@ use that a lot. Remove it with `.venv/bin/python -m lectern.menubar uninstall`.
 ## Run it
 
 ```bash
-./Lectern.command
+./Inkhall.command
 ```
 
 Double-clicking that file in Finder works too. It starts the backend if it isn't
@@ -66,7 +66,7 @@ Chrome/Edge: **⋮ ▸ Cast, save and share ▸ Install page as app**.
 **On your iPhone**, same wifi:
 
 ```bash
-./Lectern-on-Phone.command
+./Inkhall-on-Phone.command
 ```
 
 It prints a link containing an access key. Open it on the phone, then
@@ -105,7 +105,7 @@ loopback-only by default.
 ## Online lectures: import a recording
 
 Click **Import** and pick a downloaded lecture video or audio file (Panopto,
-Zoom or Canvas recordings, mp4/mov/webm/m4a/mp3/wav, phone voice memos). Lectern
+Zoom or Canvas recordings, mp4/mov/webm/m4a/mp3/wav, phone voice memos). Inkhall
 pulls out the sound and runs the same transcript, notes and click-to-jump
 pipeline; nothing is played back, so a one-hour video takes minutes, headphones
 or not. Only the audio is kept (the uploaded file is released with the working
@@ -115,7 +115,7 @@ course videos.
 
 ## Speech models and weak computers
 
-Lectern picks a speech model to suit the machine (`GET /api/system`): the
+Inkhall picks a speech model to suit the machine (`GET /api/system`): the
 default `large-v3-turbo-q5_0` on Apple Silicon with 8 GB or more, `small.en` /
 `base.en` / `tiny.en` on CPU-only or low-memory machines. Models are looked up in
 `<support dir>/models/`, then the legacy `~/.localflow/models/`. Download one
@@ -132,7 +132,7 @@ to verbatim key sentences instead of failing. Environment overrides:
 
 ## Windows and Linux (experimental)
 
-macOS keeps using its own Swift recorder. On Windows and Linux Lectern records
+macOS keeps using its own Swift recorder. On Windows and Linux Inkhall records
 through a portable Python helper (`lectern/capture_py.py`, built on PortAudio),
 which writes the same sample-exact 60-second segments. It is tested here with a
 simulated microphone (`python -m unittest discover -s tests`) but has NOT yet
@@ -140,7 +140,7 @@ been run against real Windows/Linux hardware.
 
 ```
 pip install -r requirements.txt      # flask, waitress, sounddevice, numpy, psutil
-python -m lectern                    # or double-click Lectern.bat on Windows
+python -m lectern                    # or double-click Inkhall.bat on Windows
 ```
 
 You also need `ffmpeg` and `whisper-cli` (whisper.cpp) on your PATH, or set
@@ -148,9 +148,9 @@ You also need `ffmpeg` and `whisper-cli` (whisper.cpp) on your PATH, or set
 `LECTERN_CAPTURE=python` to try the portable recorder on a Mac.
 
 **Windows beta zip.** `python3 packaging/build_windows.py` (runs on any OS)
-builds `dist/Lectern-<version>-windows-x64-beta.zip`: Python, every dependency,
+builds `dist/Inkhall-<version>-windows-x64-beta.zip`: Python, every dependency,
 ffmpeg, whisper.cpp and the MSVC runtime in one folder. Unzip and double-click
-`Lectern.bat`; nothing else to install. CI builds the same zip on Windows and
+`Inkhall.bat`; nothing else to install. CI builds the same zip on Windows and
 runs `packaging/smoke_windows.ps1`, which speaks a short lecture with Windows'
 own voice, imports it and checks the transcript, export and archive.
 
@@ -181,8 +181,8 @@ Your data lives in `~/Lectures/` as plain files. See the README in that folder.
 ## Layout
 
 ```
-lectern/
-├── Lectern.command      double-click launcher
+Inkhall/
+├── Inkhall.command      double-click launcher
 ├── install.sh           one-time setup (macOS)
 ├── lectern/
 │   ├── config.py        every path and tunable
@@ -327,22 +327,22 @@ aid, not a source of truth. Click through to the audio when a detail matters.
 
 ## Help, bugs and ideas
 
-- **Bug?** [Open a bug report](https://github.com/lqoro/Lectern/issues/new?template=bug.yml).
+- **Bug?** [Open a bug report](https://github.com/lqoro/Inkhall/issues/new?template=bug.yml).
   Settings (⚙) ▸ **Copy diagnostics** puts system details (no lecture content)
   on your clipboard to paste in. Nothing is ever sent automatically.
-- **Idea?** [Request a feature](https://github.com/lqoro/Lectern/issues/new?template=feature.yml).
+- **Idea?** [Request a feature](https://github.com/lqoro/Inkhall/issues/new?template=feature.yml).
 - Pull requests welcome. Run the tests with `python -m unittest discover -s tests`.
 
 ## Legal
 
 - [`TERMS.md`](TERMS.md) — terms of use and the **recording notice**: recording
-  laws differ by place, and many schools require permission to record. Lectern
+  laws differ by place, and many schools require permission to record. Inkhall
   shows this once before your first recording or import.
-- [`PRIVACY.md`](PRIVACY.md) — Lectern collects nothing; everything stays on
+- [`PRIVACY.md`](PRIVACY.md) — Inkhall collects nothing; everything stays on
   your computer.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — licences of the tools
-  and models Lectern uses. Note that the optional notes model `qwen2.5:3b` is
+  and models Inkhall uses. Note that the optional notes model `qwen2.5:3b` is
   licensed for research and evaluation use only.
-- [`LICENSE`](LICENSE) — Lectern is MIT-licensed.
+- [`LICENSE`](LICENSE) — Inkhall is MIT-licensed.
 
 All four are also in the app under **Settings (⚙) ▸ Legal**.

@@ -1,10 +1,10 @@
 """Build the self-contained Windows beta zip from any OS (no Windows needed).
 
-    python3 packaging/build_windows.py            # -> dist/Lectern-<ver>-windows-x64-beta.zip
+    python3 packaging/build_windows.py            # -> dist/Inkhall-<ver>-windows-x64-beta.zip
 
 The zip needs nothing installed on the PC: it carries the official Python
 embeddable runtime, the Windows wheels of every dependency, ffmpeg/ffprobe
-(LGPL build) and whisper-cli (whisper.cpp). Unzip, double-click Lectern.bat.
+(LGPL build) and whisper-cli (whisper.cpp). Unzip, double-click Inkhall.bat.
 
 Downloads are cached in build/cache and checked against pinned SHA-256s once
 known (see PINS); a changed upstream file stops the build instead of shipping.
@@ -48,28 +48,28 @@ APP_DIRS = ["lectern", "web"]
 MAC_ONLY = {"lectern_capture.swift", "lectern_menubar.swift"}
 
 LAUNCHER = r"""@echo off
-rem Lectern for Windows (beta). Everything it needs is in this folder.
+rem Inkhall for Windows (beta). Everything it needs is in this folder.
 cd /d "%~dp0"
 set "LECTERN_BIN_DIR=%~dp0bin"
 set "PYTHONDONTWRITEBYTECODE=1"
-title Lectern
-echo Starting Lectern... keep this window open while you use it.
+title Inkhall
+echo Starting Inkhall... keep this window open while you use it.
 echo Your lectures are saved in %USERPROFILE%\Lectures
 start "" /b cmd /c "timeout /t 3 /nobreak >nul & start http://127.0.0.1:8477/"
 "%~dp0python\python.exe" -m lectern
 if errorlevel 1 (
   echo.
-  echo Lectern stopped with an error. Copy the text above into a bug report:
-  echo https://github.com/lqoro/Lectern/issues
+  echo Inkhall stopped with an error. Copy the text above into a bug report:
+  echo https://github.com/lqoro/Inkhall/issues
   pause
 )
 """
 
-README_BETA = """Lectern for Windows - BETA
+README_BETA = """Inkhall for Windows - BETA
 ===========================
 
-1. Unzip this folder somewhere permanent (e.g. Documents\\Lectern).
-2. Double-click Lectern.bat. Your browser opens Lectern.
+1. Unzip this folder somewhere permanent (e.g. Documents\\Inkhall).
+2. Double-click Inkhall.bat. Your browser opens Inkhall.
    Windows SmartScreen may warn about an unknown publisher: More info > Run anyway.
 3. In Settings, download the speech model it recommends.
 4. Allow microphone access if Windows asks
@@ -82,7 +82,7 @@ Without it you still get transcripts and simple key-sentence notes.
 
 This is a beta: the Windows build has been checked by automated tests,
 not yet on many real PCs. Please report problems at
-https://github.com/lqoro/Lectern/issues
+https://github.com/lqoro/Inkhall/issues
 """
 
 
@@ -183,7 +183,7 @@ def copy_app(dist: Path) -> None:
             if p.is_file() and rel in tracked and p.name not in MAC_ONLY:
                 (dist / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(p, dist / rel)
-    (dist / "Lectern.bat").write_bytes(LAUNCHER.replace("\n", "\r\n").encode("ascii"))
+    (dist / "Inkhall.bat").write_bytes(LAUNCHER.replace("\n", "\r\n").encode("ascii"))
     (dist / "READ ME FIRST.txt").write_bytes(README_BETA.replace("\n", "\r\n").encode("ascii"))
 
 
@@ -195,7 +195,7 @@ def version() -> str:
 
 
 def write_licences(dist: Path) -> None:
-    """Full licence texts next to Lectern.bat; the app shows them in Settings > Legal."""
+    """Full licence texts next to Inkhall.bat; the app shows them in Settings > Legal."""
     lic = dist / "licenses"
     for f in ("whisper.cpp-LICENSE", "portaudio-LICENSE.txt"):
         shutil.copy2(ROOT / "packaging" / "licenses" / f, lic / f)
@@ -212,7 +212,7 @@ def main() -> None:
     src = {name: fetch(name, url, pins) for name, url in PINS.items()}
     SHA_FILE.write_text(json.dumps(pins, indent=2) + "\n")
 
-    name = f"Lectern-{version()}-windows-x64-beta"
+    name = f"Inkhall-{version()}-windows-x64-beta"
     dist = BUILD / name
     shutil.rmtree(dist, ignore_errors=True)
     dist.mkdir(parents=True)

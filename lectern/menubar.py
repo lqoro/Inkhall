@@ -40,7 +40,7 @@ def _info_plist() -> dict:
         "LSMinimumSystemVersion": "12.0",
         "LSUIElement": True,                      # menu bar only, no Dock icon
         "NSMicrophoneUsageDescription":
-            "Lectern records your lectures on this Mac. Audio never leaves it.",
+            "Inkhall records your lectures on this Mac. Audio never leaves it.",
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
     }
 
@@ -93,13 +93,13 @@ def install() -> None:
         raise SystemExit(f"Installed, but could not start it now: {r.stderr.strip()}\n"
                          "It will start at your next login.")
     print(f"Installed {APP_DIR} and started it (look for the mic icon in the menu bar).")
-    print("Start/stop shortcut: ⌘L by default. Change it in Lectern ▸ Settings (⚙).")
+    print("Start/stop shortcut: ⌘L by default. Change it in Inkhall ▸ Settings (⚙).")
 
 
 def uninstall() -> None:
     _launchctl("bootout", f"gui/{os.getuid()}/{BUNDLE_ID}")
     AGENT.unlink(missing_ok=True)
-    # No rmtree anywhere in Lectern (see README): remove exactly the files
+    # No rmtree anywhere in Inkhall (see README): remove exactly the files
     # build() writes, then the directories only if that left them empty.
     contents = APP_DIR / "Contents"
     for f in (contents / "MacOS" / EXE_NAME, contents / "Info.plist",
@@ -110,7 +110,7 @@ def uninstall() -> None:
             d.rmdir()
         except OSError:
             pass                       # not empty or already gone: leave it
-    print("Removed the Lectern menu bar helper.")
+    print("Removed the Inkhall menu bar helper.")
 
 
 if __name__ == "__main__":

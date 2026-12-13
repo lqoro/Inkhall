@@ -1,4 +1,4 @@
-/* Lectern front end.
+/* Inkhall front end.
  *
  * Performance shape that matters on an 8 GB M1:
  *  - Sentences are the DOM unit (~400-600 <p> nodes for a 50-min lecture).
@@ -393,7 +393,7 @@ function showLibrary() {
   $("library").classList.remove("hidden");
   $("backBtn").classList.add("hidden");
   $("player").classList.add("hidden");
-  $("appTitle").textContent = "Lectern";
+  $("appTitle").textContent = "Inkhall";
   audio.pause(); audio.removeAttribute("src"); audio.load();
   R.id = null; R.doc = null;
   location.hash = "";
@@ -419,7 +419,7 @@ async function refreshLecture(first) {
 
   R.lastLecture = d;
   $("lecTitle").textContent = d.title;
-  $("appTitle").textContent = d.folder || d.course || "Lectern";
+  $("appTitle").textContent = d.folder || d.course || "Inkhall";
   const bits = [];
   if (d.created_utc) bits.push(new Date(d.created_utc).toLocaleString());
   if (d.duration_ms) bits.push(fmt(d.duration_ms / 1000));
@@ -778,7 +778,7 @@ async function loadLibrary() {
                : `${Math.max(1, Math.round(used / 1e3))} KB`;
     let appLine = `${size} used`;
     try {
-      appLine = `Lectern uses ${bytesText((await api("/api/storage")).total_bytes)}`;
+      appLine = `Inkhall uses ${bytesText((await api("/api/storage")).total_bytes)}`;
     } catch { /* keep the lecture-only figure */ }
     $("storageLine").textContent =
       `${L.lectures.length} lecture${L.lectures.length === 1 ? "" : "s"} \u00b7 ${appLine}\n` +
@@ -985,7 +985,7 @@ function renderMd(md) {
 
 async function showLegal(doc) {
   const titles = { terms: "Terms & recording notice", privacy: "Privacy",
-                   notices: "Third-party licences", license: "Lectern licence",
+                   notices: "Third-party licences", license: "Inkhall licence",
                    texts: "Full licence texts" };
   try {
     const r = await fetch(`/api/legal/${doc}`);
@@ -1336,11 +1336,11 @@ async function loadStorage() {
   const disk = r.disk, pct = (b) => (100 * b / disk.total);
   const head = el("div", "st-head");
   head.append(el("b", "", `${bytesText(r.total_bytes)}`),
-              el("span", "", `used by Lectern \u00b7 ${bytesText(disk.free)} free of ${bytesText(disk.total)}`));
-  // Whole-disk bar: Lectern's parts in colour, everything else grey, free empty.
+              el("span", "", `used by Inkhall \u00b7 ${bytesText(disk.free)} free of ${bytesText(disk.total)}`));
+  // Whole-disk bar: Inkhall's parts in colour, everything else grey, free empty.
   const bar = el("div", "st-bar");
   bar.setAttribute("role", "img");
-  bar.setAttribute("aria-label", `Lectern uses ${bytesText(r.total_bytes)}; ` +
+  bar.setAttribute("aria-label", `Inkhall uses ${bytesText(r.total_bytes)}; ` +
     `${bytesText(disk.free)} of ${bytesText(disk.total)} free on this disk`);
   for (const p of r.parts) {
     if (!p.bytes) continue;
@@ -1450,7 +1450,7 @@ $("dlCancel").onclick = async () => { await jpost("/api/models/download/cancel")
 
 // Plain link-outs; they open in the browser and send nothing by themselves.
 // An empty URL hides its link (e.g. donations until the page exists).
-const REPO = "https://github.com/lqoro/Lectern";
+const REPO = "https://github.com/lqoro/Inkhall";
 const HELP_LINKS = [
   ["Report a bug", `${REPO}/issues/new?template=bug.yml`],
   ["Request a feature", `${REPO}/issues/new?template=feature.yml`],
@@ -1546,7 +1546,7 @@ function uploadOne(file, title, folder, onPct) {
       if (x.status >= 200 && x.status < 300) resolve(body);
       else reject(new Error(body.error || `upload failed (${x.status})`));
     };
-    x.onerror = () => reject(new Error("upload failed — is Lectern still running?"));
+    x.onerror = () => reject(new Error("upload failed — is Inkhall still running?"));
     x.send(file);
   });
 }
