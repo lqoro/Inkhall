@@ -8,7 +8,7 @@ about two thirds of its speech. The helper writes every buffer and cuts
 segments by sample count instead. ffmpeg stays as the fallback only if the
 helper cannot be built.
 
-Lectern.app ships the helper prebuilt in LECTERN_BIN_DIR (see
+Inkhall.app ships the helper prebuilt in LECTERN_BIN_DIR (see
 packaging/macos/build_app.py), because people who download the app have no
 Swift compiler. That copy is used as is and never rebuilt.
 """

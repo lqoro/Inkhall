@@ -1,4 +1,4 @@
-"""Lectern.app ships the mic helper prebuilt in LECTERN_BIN_DIR. It must be
+"""Inkhall.app ships the mic helper prebuilt in LECTERN_BIN_DIR. It must be
 used as is, never rebuilt (people who download the app have no compiler).
 Run:  python -m unittest discover -s tests -v"""
 import os, stat, sys, tempfile, unittest

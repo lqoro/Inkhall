@@ -5,8 +5,9 @@ from pathlib import Path
 
 from . import platform_compat as _pc
 
-APP_NAME = "Lectern"
-VERSION = "0.3.2"
+APP_NAME = "Inkhall"
+DATA_DIR_NAME = "Lectern"   # the on-disk folder keeps its old name so existing libraries are found
+VERSION = "0.3.3"
 
 # --- paths -------------------------------------------------------------
 # TRUTH: plain files, visible in Finder, outlive the app.
@@ -19,7 +20,7 @@ TRASH_DIR = LECTURES_ROOT / ".trash"
 # DERIVED: rebuildable index. Safe to delete at any time.
 # LECTERN_SUPPORT points a test copy at its own index/logs/helper binary.
 SUPPORT_DIR = (Path(os.environ["LECTERN_SUPPORT"]) if os.environ.get("LECTERN_SUPPORT")
-               else _pc.support_dir(APP_NAME))
+               else _pc.support_dir(DATA_DIR_NAME))
 INDEX_DB = SUPPORT_DIR / "index.sqlite3"
 LOG_DIR = SUPPORT_DIR / "logs"
 
@@ -172,7 +173,7 @@ Each lecture is one folder named YYYY-MM-DD_HHMM_title. Inside:
   .work/           temporary files, removed once the recording is safely
                    archived. Safe to ignore.
 
-Nothing here needs the app to be readable. If you delete Lectern entirely,
+Nothing here needs the app to be readable. If you delete Inkhall entirely,
 every recording, transcript and note stays exactly where it is, in formats
 that any Mac can open.
 

@@ -3,7 +3,7 @@
 #   ./install.sh              speech tools + Python env
 #   ./install.sh --notes      also install Ollama and the small notes model (~2 GB)
 #   ./install.sh --menubar    also add the menu bar helper: one shortcut (⌘L)
-#                             starts/stops a recording without opening Lectern
+#                             starts/stops a recording without opening Inkhall
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -52,7 +52,7 @@ if [ "$WANT_MENUBAR" = 1 ]; then
   .venv/bin/python -m lectern.menubar install
 fi
 
-chmod +x Lectern.command Lectern-on-Phone.command
+chmod +x Inkhall.command Inkhall-on-Phone.command
 echo
-echo "Done. Start Lectern with:  ./Lectern.command"
+echo "Done. Start Inkhall with:  ./Inkhall.command"
 echo "First launch: open Settings (⚙) and download the speech model it recommends for this computer."

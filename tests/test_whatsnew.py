@@ -27,7 +27,7 @@ class WhatsNew(unittest.TestCase):
         self.assertEqual(self.models.load_settings()["seen_version"], self.config.VERSION)
 
     def test_an_existing_user_sees_the_notes_once(self):
-        self.models.save_settings(notice_accepted="1")      # used Lectern before the update
+        self.models.save_settings(notice_accepted="1")      # used Inkhall before the update
         self.assertTrue(self.get()["show"])
         self.assertTrue(self.client.post("/api/whatsnew/seen").get_json()["ok"])
         self.assertFalse(self.get()["show"])

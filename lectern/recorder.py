@@ -137,7 +137,7 @@ def _require_capture_helper() -> None:
     raise audio.PreflightError(
         "helper_unavailable",
         "The microphone helper could not be built. Install Apple's command line "
-        "tools (run: xcode-select --install), then restart Lectern.")
+        "tools (run: xcode-select --install), then restart Inkhall.")
 
 class RecorderBusy(RuntimeError):
     pass

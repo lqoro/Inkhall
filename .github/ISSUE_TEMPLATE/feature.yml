@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something that would make Lectern more useful
+description: Suggest something that would make Inkhall more useful
 labels: [enhancement]
 body:
   - type: textarea

@@ -1,6 +1,6 @@
 """Speech-model catalogue, selection and download.
 
-Lectern no longer assumes a model file already sits in some other app's folder.
+Inkhall no longer assumes a model file already sits in some other app's folder.
 It looks in its own models directory first, then in the legacy location, picks
 the best installed model that suits this machine, and can fetch a smaller or
 larger one on request. Nothing is downloaded unless the user asks for it.
@@ -45,7 +45,7 @@ BASE_URL = os.environ.get(
     "LECTERN_MODEL_BASE_URL",
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/main")
 
-# Parakeet is a folder of CoreML models, shipped as one zip on a Lectern GitHub release.
+# Parakeet is a folder of CoreML models, shipped as one zip on an Inkhall GitHub release.
 ASSET_URL = os.environ.get("LECTERN_MODEL_BASE_URL",
                            "https://github.com/lqoro/Lectern/releases/download/models-v1")
 
@@ -77,7 +77,7 @@ class Model:
     # SHA-256 of `file` as published (Hugging Face LFS oid). A download that
     # does not match is never installed.
     sha256: str = ""
-    # Set for a model published as a zip on a Lectern GitHub release (CoreML needs a folder, which a
+    # Set for a model published as a zip on an Inkhall GitHub release (CoreML needs a folder, which a
     # single Hugging Face file cannot be): `size_mb` and `sha256` then describe the zip, and
     # `required` lists the paths (relative to MODELS_DIR) that must exist once it is unpacked.
     asset: str = ""
@@ -98,7 +98,7 @@ Q4_ZIP_SHA256 = "4d88d390ebf3766d6ffcb5a1a7447b5d813459c615968480fefa99239f37bcd
 # Ordered best-quality first. Measured 2026-10-26 on an M1:
 # the q5_1 builds of tiny/base/small are ~60% smaller, 15-25% faster and use
 # 30-45% less RAM than the full-precision files, with no loss on the
-# agreement measure, so they are what Lectern downloads. CPU-only speeds on
+# agreement measure, so they are what Inkhall downloads. CPU-only speeds on
 # the M1's CPU: tiny 74x, base 30x, small 10x, turbo 3.1x, large 1.2x real time.
 CATALOG: tuple[Model, ...] = (
     Model("large-v3-q5_0", "ggml-large-v3-q5_0.bin", 1081, 1507, 5,
@@ -353,7 +353,7 @@ def _recommended() -> Model:                 # the hardware does not change whil
 
 
 def upgrade_offer() -> str | None:
-    """Id of the recommended model when it is a hosted download (not what an older Lectern fetched)
+    """Id of the recommended model when it is a hosted download (not what an older Inkhall fetched)
     that this computer does not have yet, and some other model is installed. None otherwise."""
     rec = _recommended()
     if rec.asset and installed_path(rec) is None and installed():

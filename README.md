@@ -1,4 +1,4 @@
-# Lectern
+# Inkhall
 
 On-device lecture recorder, transcriber and click-to-jump player.
 Everything runs locally on your Mac — no cloud, no API keys, no account.
@@ -14,7 +14,7 @@ You need [Homebrew](https://brew.sh). Then:
 
 ```bash
 git clone https://github.com/lqoro/Lectern.git
-cd Lectern
+cd Inkhall
 ./install.sh            # whisper.cpp, ffmpeg, Python env
 ./install.sh --notes    # optional: AI study notes via Ollama (~2 GB, best with 8 GB+ RAM; research-licence model)
 ```
@@ -38,7 +38,7 @@ The speed is remembered for every lecture.
 
 ## Build the Mac app (work in progress)
 
-`packaging/macos/build_app.py` builds a self-contained `Lectern.app` and DMG with
+`packaging/macos/build_app.py` builds a self-contained `Inkhall.app` and DMG with
 whisper, ffmpeg and the mic helper inside, so nobody needs Homebrew. It is signed
 ad hoc for now; see [`packaging/macos/README.md`](packaging/macos/README.md).
 
@@ -49,7 +49,7 @@ ad hoc for now; see [`packaging/macos/README.md`](packaging/macos/README.md).
 ```
 
 adds a mic icon to the menu bar and a global shortcut, **⌘L** by default. Press it
-anywhere — Lectern doesn't need to be open — and a recording starts at once, titled
+anywhere — Inkhall doesn't need to be open — and a recording starts at once, titled
 with the date and time (`102626 2:20 PM`). Press it again to stop and transcribe.
 The menu also has Pause / Continue. Change or turn off the shortcut in
 **Settings (⚙) ▸ Quick record**. Note that ⌘L normally jumps to a browser's address
@@ -59,7 +59,7 @@ use that a lot. Remove it with `.venv/bin/python -m lectern.menubar uninstall`.
 ## Run it
 
 ```bash
-./Lectern.command
+./Inkhall.command
 ```
 
 Double-clicking that file in Finder works too. It starts the backend if it isn't
@@ -72,7 +72,7 @@ Chrome/Edge: **⋮ ▸ Cast, save and share ▸ Install page as app**.
 **On your iPhone**, same wifi:
 
 ```bash
-./Lectern-on-Phone.command
+./Inkhall-on-Phone.command
 ```
 
 It prints a link containing an access key. Open it on the phone, then
@@ -88,7 +88,7 @@ loopback-only by default.
 - Transcribes on your Mac with a local speech model: Parakeet on Apple Silicon
   with macOS 14 or later, Whisper elsewhere. Measured speeds are under
   [Speech models](#speech-models-and-weak-computers).
-- Unreleased: Lectern can transcribe while you record, so a draft transcript is
+- Unreleased: Inkhall can transcribe while you record, so a draft transcript is
   ready when you press Stop, and a full pass then replaces it.
 - **Click any word in the transcript and the audio jumps to that moment.**
   Measured accuracy: 0 ms (playback starts 150 ms early on purpose, so you do
@@ -114,7 +114,7 @@ loopback-only by default.
 ## Online lectures: import a recording
 
 Click **Import** and pick a downloaded lecture video or audio file (Panopto,
-Zoom or Canvas recordings, mp4/mov/webm/m4a/mp3/wav, phone voice memos). Lectern
+Zoom or Canvas recordings, mp4/mov/webm/m4a/mp3/wav, phone voice memos). Inkhall
 pulls out the sound and runs the same transcript, notes and click-to-jump
 pipeline; nothing is played back, so a one-hour video takes minutes, headphones
 or not. Only the audio is kept (the uploaded file is released with the working
@@ -124,7 +124,7 @@ course videos.
 
 ## Speech models and weak computers
 
-Lectern recommends a speech model to suit the machine (`GET /api/system`). On
+Inkhall recommends a speech model to suit the machine (`GET /api/system`). On
 Apple Silicon Macs with macOS 14 or later that is **Parakeet TDT 0.6B v3**.
 Whisper is recommended everywhere else, and stays available as a choice and as
 the fallback. The Whisper models are a `large-v3-turbo` build on Apple Silicon with
@@ -148,7 +148,7 @@ Parakeet took 29 s. The last column compares each model's words with Whisper
 large-v3 on that same lecture. It is one lecture, so treat it as indicative only.
 
 The first Parakeet run after install does a one-time Neural Engine compile of
-roughly 25 s. Lectern does this in the background after the model downloads.
+roughly 25 s. Inkhall does this in the background after the model downloads.
 
 Whisper and the AAC encode run below normal priority so a lecture being
 recorded is never starved. If the notes model would not fit (under 5.5 GB RAM)
@@ -159,7 +159,7 @@ to verbatim key sentences instead of failing. Environment overrides:
 
 ## Windows and Linux (experimental)
 
-macOS keeps using its own Swift recorder. On Windows and Linux Lectern records
+macOS keeps using its own Swift recorder. On Windows and Linux Inkhall records
 through a portable Python helper (`lectern/capture_py.py`, built on PortAudio),
 which writes the same sample-exact 60-second segments. It is tested here with a
 simulated microphone (`python -m unittest discover -s tests`) but has NOT yet
@@ -167,7 +167,7 @@ been run against real Windows/Linux hardware.
 
 ```
 pip install -r requirements.txt      # flask, waitress, sounddevice, numpy, psutil
-python -m lectern                    # or double-click Lectern.bat on Windows
+python -m lectern                    # or double-click Inkhall.bat on Windows
 ```
 
 You also need `ffmpeg` and `whisper-cli` (whisper.cpp) on your PATH, or set
@@ -202,7 +202,7 @@ Your data lives in `~/Lectures/` as plain files. See the README in that folder.
 
 ```
 lectern/
-├── Lectern.command      double-click launcher
+├── Inkhall.command      double-click launcher
 ├── install.sh           one-time setup (macOS)
 ├── lectern/
 │   ├── config.py        every path and tunable
@@ -356,13 +356,13 @@ aid, not a source of truth. Click through to the audio when a detail matters.
 ## Legal
 
 - [`TERMS.md`](TERMS.md) — terms of use and the **recording notice**: recording
-  laws differ by place, and many schools require permission to record. Lectern
+  laws differ by place, and many schools require permission to record. Inkhall
   shows this once before your first recording or import.
-- [`PRIVACY.md`](PRIVACY.md) — Lectern collects nothing; everything stays on
+- [`PRIVACY.md`](PRIVACY.md) — Inkhall collects nothing; everything stays on
   your computer.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — licences of the tools
-  and models Lectern uses. Note that the optional notes model `qwen2.5:3b` is
+  and models Inkhall uses. Note that the optional notes model `qwen2.5:3b` is
   licensed for research and evaluation use only.
-- [`LICENSE`](LICENSE) — Lectern is MIT-licensed.
+- [`LICENSE`](LICENSE) — Inkhall is MIT-licensed.
 
 All four are also in the app under **Settings (⚙) ▸ Legal**.

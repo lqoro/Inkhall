@@ -1,19 +1,19 @@
-"""Build Lectern.app and a test DMG on a Mac. No Apple developer account needed.
+"""Build Inkhall.app and a test DMG on a Mac. No Apple developer account needed.
 
     .venv/bin/python packaging/macos/build_app.py            # app + DMG, ad-hoc signed
-    .venv/bin/python packaging/macos/build_app.py --no-dmg   # just dist/Lectern.app
+    .venv/bin/python packaging/macos/build_app.py --no-dmg   # just dist/Inkhall.app
 
 Everything a student would otherwise install with Homebrew goes inside the app,
 so they download one file and run nothing in Terminal:
 
-    Lectern.app/Contents/
+    Inkhall.app/Contents/
       MacOS/LecternMenu              the app (lectern_menubar.swift): starts the
-                                     server, shows Lectern in its own window and
+                                     server, shows Inkhall in its own window and
                                      the menu bar mic, owns the microphone permission
       Resources/backend/lectern-server/   the Python server, frozen by PyInstaller
       Resources/bin/                 whisper-cli, fluidaudiocli (Parakeet), ffmpeg, ffprobe,
                                      lectern-capture
-      Resources/licenses/            Lectern's licence and the bundled tools' licences
+      Resources/licenses/            Inkhall's licence and the bundled tools' licences
 
 The tools are built from pinned sources here, not copied from Homebrew: a
 Homebrew binary links against /opt/homebrew libraries that a student's Mac does
@@ -54,7 +54,7 @@ from lectern import config  # noqa: E402
 HERE = Path(__file__).resolve().parent
 BUILD = REPO / "build" / "macos"
 DIST = REPO / "dist"
-APP = DIST / "Lectern.app"
+APP = DIST / "Inkhall.app"
 
 # Pinned so a release is reproducible. whisper.cpp 1.9.1 is the version the
 # flags in config.py / transcribe.py were measured against (see README).
@@ -80,11 +80,11 @@ SPARKLE_SHA256 = "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da
 SPARKLE_URL = ("https://github.com/sparkle-project/Sparkle/releases/download/"
                f"{SPARKLE_VERSION}/Sparkle-{SPARKLE_VERSION}.tar.xz")
 UPDATE_PUBLIC_KEY = "wV80T7yROOZRpzA7CPMU5OVX6Q8GqqchcIaYBk2ZK1w="
-FEED_URL = os.environ.get("LECTERN_FEED_URL", "https://lectern-ten.vercel.app/appcast.xml")
+FEED_URL = os.environ.get("LECTERN_FEED_URL", "https://inkhall.lqoro.com/appcast.xml")
 
 BUNDLE_ID = "app.lectern"
 EXE_NAME = "LecternMenu"
-MIC_REASON = "Lectern records your lectures on this Mac. Audio never leaves it."
+MIC_REASON = "Inkhall records your lectures on this Mac. Audio never leaves it."
 
 # Never ship a tool that loads a library the student's Mac does not have.
 SYSTEM_LIB_PREFIXES = ("/usr/lib/", "/System/Library/", "@rpath/", "@loader_path/",
@@ -363,8 +363,8 @@ def make_icon(dest: Path) -> None:
 def info_plist() -> dict:
     return {
         "CFBundleIdentifier": BUNDLE_ID,
-        "CFBundleName": "Lectern",
-        "CFBundleDisplayName": "Lectern",
+        "CFBundleName": "Inkhall",
+        "CFBundleDisplayName": "Inkhall",
         "CFBundleExecutable": EXE_NAME,
         "CFBundleIconFile": "AppIcon",
         "CFBundlePackageType": "APPL",
@@ -399,7 +399,7 @@ def assemble(menu: Path, capture: Path, backend: Path,
     for d in (contents / "MacOS", bin_dir, lic):
         d.mkdir(parents=True)
     shutil.copy2(menu, contents / "MacOS" / EXE_NAME)
-    # Lectern is not sandboxed, so Sparkle's XPC helper services (only for
+    # Inkhall is not sandboxed, so Sparkle's XPC helper services (only for
     # sandboxed apps) are left out: fewer programs to sign and to trust.
     shutil.copytree(sparkle / "Sparkle.framework", contents / "Frameworks" / "Sparkle.framework",
                     symlinks=True, ignore=shutil.ignore_patterns("XPCServices"))
@@ -515,15 +515,15 @@ def smoke_test() -> None:
 
 
 def make_dmg() -> Path:
-    dmg = DIST / f"Lectern-{config.VERSION}.dmg"
+    dmg = DIST / f"Inkhall-{config.VERSION}.dmg"
     say(f"Making {dmg.relative_to(REPO)}")
     with tempfile.TemporaryDirectory() as tmp:
-        stage = Path(tmp) / "Lectern"
+        stage = Path(tmp) / "Inkhall"
         stage.mkdir()
         shutil.copytree(APP, stage / APP.name, symlinks=True)
         (stage / "Applications").symlink_to("/Applications")
         dmg.unlink(missing_ok=True)
-        run(["hdiutil", "create", "-volname", "Lectern", "-srcfolder", stage,
+        run(["hdiutil", "create", "-volname", "Inkhall", "-srcfolder", stage,
              "-ov", "-format", "UDZO", dmg])
     return dmg
 
@@ -537,7 +537,7 @@ def main() -> None:
     a = ap.parse_args()
 
     if sys.platform != "darwin":
-        raise SystemExit("Lectern.app can only be built on a Mac.")
+        raise SystemExit("Inkhall.app can only be built on a Mac.")
     if os.uname().machine != ARCH:
         raise SystemExit(f"Build on an Apple Silicon Mac ({ARCH}); this one is {os.uname().machine}.")
     need("git", "Install Apple's command line tools: xcode-select --install")

@@ -1,4 +1,4 @@
-"""How much disk Lectern uses, broken down, against what the disk has.
+"""How much disk Inkhall uses, broken down, against what the disk has.
 
 Everything is measured, never estimated: directories are walked (symlinks are
 not followed, so nothing is counted twice or outside its folder), model files
@@ -46,7 +46,7 @@ def dir_size(path: Path, *, skip: tuple[Path, ...] = ()) -> int:
 
 
 def _speech_models() -> tuple[int, int, list[dict]]:
-    """(bytes in Lectern's own model folder, bytes in shared folders, details)."""
+    """(bytes in Inkhall's own model folder, bytes in shared folders, details)."""
     own = shared = 0
     found = []
     for m in models.CATALOG:

@@ -17,7 +17,7 @@ HANDOFF-redesign.md
 x-post-draft.md
 redesign/
 
-# Lectern.app builds (packaging/macos/build_app.py)
+# Inkhall.app builds (packaging/macos/build_app.py)
 /build/
 /dist/
 bin/

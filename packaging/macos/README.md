@@ -1,7 +1,7 @@
-# Building Lectern.app
+# Building Inkhall.app
 
-`build_app.py` turns this repo into a normal Mac app: one `Lectern.app` (and a
-`Lectern-<version>.dmg`) with the server, whisper, ffmpeg and the mic helper
+`build_app.py` turns this repo into a normal Mac app: one `Inkhall.app` (and a
+`Inkhall-<version>.dmg`) with the server, whisper, ffmpeg and the mic helper
 inside. Someone who downloads it needs no Homebrew, Terminal or Xcode.
 
 ## Build it (no Apple developer account needed)
@@ -21,12 +21,12 @@ pages, whisper-cli and the AAC encoder.
 
 ## Try it on your own Mac
 
-1. Quit any Lectern server that is already running (the app reuses whatever
+1. Quit any Inkhall server that is already running (the app reuses whatever
    answers on port 8477, so you would be testing the old one), and remove the
    old menu bar helper so the two don't fight over ⌘L:
    `.venv/bin/python -m lectern.menubar uninstall`
-2. Open `dist/Lectern-<version>.dmg` and drag Lectern to Applications.
-3. Open Lectern. It should open in your browser, show the mic icon in the menu
+2. Open `dist/Inkhall-<version>.dmg` and drag Inkhall to Applications.
+3. Open Inkhall. It should open in your browser, show the mic icon in the menu
    bar, and ask for the microphone the first time you record.
 4. Download a speech model in Settings, record a short lecture, check the
    transcript and click-to-jump, then try ⌘L from another app.
@@ -58,18 +58,18 @@ refuse to open it until the next two steps are done.
 
    ```bash
    VERSION=$(.venv/bin/python -c 'from lectern import config; print(config.VERSION)')
-   codesign --sign "Developer ID Application: YOUR NAME (YOUR_TEAM_ID)" --timestamp dist/Lectern-$VERSION.dmg
-   xcrun notarytool submit dist/Lectern-$VERSION.dmg --keychain-profile lectern-notary --wait
-   xcrun stapler staple dist/Lectern-$VERSION.dmg
-   spctl --assess --type open --context context:primary-signature -v dist/Lectern-$VERSION.dmg
+   codesign --sign "Developer ID Application: YOUR NAME (YOUR_TEAM_ID)" --timestamp dist/Inkhall-$VERSION.dmg
+   xcrun notarytool submit dist/Inkhall-$VERSION.dmg --keychain-profile lectern-notary --wait
+   xcrun stapler staple dist/Inkhall-$VERSION.dmg
+   spctl --assess --type open --context context:primary-signature -v dist/Inkhall-$VERSION.dmg
    ```
 
 5. Test on a fresh user account, then attach the DMG to a GitHub Release.
-6. Publish the update for people who already have Lectern. The DMG must be on
+6. Publish the update for people who already have Inkhall. The DMG must be on
    the GitHub Release **before** the feed goes live:
 
    ```bash
-   .venv/bin/python packaging/macos/make_appcast.py dist/Lectern-$VERSION.dmg \
+   .venv/bin/python packaging/macos/make_appcast.py dist/Inkhall-$VERSION.dmg \
      --notes web/whatsnew/$VERSION.html --out ~/lectern-site/appcast.xml
    cd ~/lectern-site && git add appcast.xml && git commit -m "feat: update feed $VERSION" \
      && npx vercel deploy --prod --yes

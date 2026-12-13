@@ -80,7 +80,7 @@ def require_token():
     if secrets.compare_digest(given.encode(), tok.encode()):
         return None
     return Response(
-        "Lectern is running in network mode. Open the link shown in the "
+        "Inkhall is running in network mode. Open the link shown in the "
         "terminal, which includes your access key.\n", status=403,
         mimetype="text/plain")
 
@@ -265,7 +265,7 @@ REPO_DIR = WEB_DIR.parent
 LEGAL_DOCS = {"license": "LICENSE", "notices": "THIRD_PARTY_NOTICES.md",
               "privacy": "PRIVACY.md", "terms": "TERMS.md",
               "texts": "THIRD_PARTY_LICENSES.txt"}   # written by the packaging scripts
-NO_TEXTS = ("Full licence texts are bundled with the Lectern downloads. In a source "
+NO_TEXTS = ("Full licence texts are bundled with the Inkhall downloads. In a source "
             "checkout, each package's licence is in its own folder; see "
             "THIRD_PARTY_NOTICES.md for the list.\n")
 # Bump when the first-run recording notice changes materially, so people
@@ -345,7 +345,7 @@ def api_record_toggle():
     if not notice_accepted():
         # The menu bar can start a recording without the app ever being
         # opened; the recording-law notice must have been read first.
-        return jsonify({"error": "Open Lectern once to read the recording notice first.",
+        return jsonify({"error": "Open Inkhall once to read the recording notice first.",
                         "kind": "notice"}), 409
     try:
         with _MOVE_LOCK:
@@ -458,7 +458,7 @@ def api_model_select():
 
 @app.post("/api/models/download")
 def api_model_download():
-    """Download is always an explicit user action; Lectern never fetches on its own."""
+    """Download is always an explicit user action; Inkhall never fetches on its own."""
     mid = _json_body().get("id", "")
     try:
         return jsonify(models.DOWNLOADER.start(mid if isinstance(mid, str) else ""))
@@ -474,7 +474,7 @@ def api_model_download_cancel():
 
 @app.get("/api/storage")
 def api_storage():
-    """Disk used by Lectern (lectures, models, app) against the whole disk."""
+    """Disk used by Inkhall (lectures, models, app) against the whole disk."""
     return jsonify(usage.report(force=request.args.get("fresh") == "1"))
 
 
@@ -753,7 +753,7 @@ def _busy_error(lecture_id: str):
     if RECORDER.current_lecture_id() == lecture_id:
         msg = "this lecture is still recording — stop it first"
     elif not _STARTUP_DONE.is_set():
-        msg = "Lectern is still starting up — try again in a moment"
+        msg = "Inkhall is still starting up — try again in a moment"
     else:
         msg = "this lecture is still importing or processing — wait for it to finish"
     return jsonify({"error": msg}), 409

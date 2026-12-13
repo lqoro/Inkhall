@@ -1,4 +1,4 @@
-"""Entry point PyInstaller freezes into Lectern.app's bundled server.
+"""Entry point PyInstaller freezes into Inkhall.app's bundled server.
 
 Same as `python -m lectern`, which a frozen executable cannot be asked for.
 """

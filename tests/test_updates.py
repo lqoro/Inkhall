@@ -34,7 +34,7 @@ class InfoPlist(unittest.TestCase):
 
 
 class Feed(unittest.TestCase):
-    def feed(self, notes="<p>Fixes.</p>", url="https://example.com/a&b/Lectern-1.2.3.dmg"):
+    def feed(self, notes="<p>Fixes.</p>", url="https://example.com/a&b/Inkhall-1.2.3.dmg"):
         return ET.fromstring(make_appcast.feed_xml("1.2.3", notes, url, "c2ln+/==", 4242))
 
     def test_the_item_carries_what_sparkle_checks(self):
@@ -42,7 +42,7 @@ class Feed(unittest.TestCase):
         self.assertEqual(item.findtext(SPARKLE + "version"), "1.2.3")
         self.assertEqual(item.findtext(SPARKLE + "minimumSystemVersion"), build_app.MIN_MACOS)
         enc = item.find("enclosure")
-        self.assertEqual(enc.get("url"), "https://example.com/a&b/Lectern-1.2.3.dmg")
+        self.assertEqual(enc.get("url"), "https://example.com/a&b/Inkhall-1.2.3.dmg")
         self.assertEqual(enc.get(SPARKLE + "edSignature"), "c2ln+/==")
         self.assertEqual(enc.get("length"), "4242")
 

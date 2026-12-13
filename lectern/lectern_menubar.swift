@@ -1,26 +1,26 @@
-// Lectern menu bar helper (macOS).
+// Inkhall menu bar helper (macOS).
 //
 // A small status-bar app that lets you start and stop a recording with one
-// global shortcut (default ⌘L) without opening Lectern. It only talks to the
-// local Lectern server over HTTP on 127.0.0.1, and starts that server if it is
+// global shortcut (default ⌘L) without opening Inkhall. It only talks to the
+// local Inkhall server over HTTP on 127.0.0.1, and starts that server if it is
 // not running. Built and installed by `python -m lectern.menubar install`.
 //
 //   * global hotkey via Carbon RegisterEventHotKey: no Accessibility permission
 //   * the shortcut is read from GET /api/shortcut and re-registered on change
 //   * start = POST /api/record/toggle (auto-titled, no dialog), same key stops
 //
-// Usage: LecternMenu --repo <path to the Lectern folder> [--port 8477]
+// Usage: LecternMenu --repo <path to the Inkhall folder> [--port 8477]
 //
-// Inside Lectern.app (packaging/macos/build_app.py) it needs no --repo: it runs
+// Inside Inkhall.app (packaging/macos/build_app.py) it needs no --repo: it runs
 // the bundled server in Contents/Resources/backend, points it at the bundled
-// tools in Contents/Resources/bin, and shows Lectern in its own window (a
+// tools in Contents/Resources/bin, and shows Inkhall in its own window (a
 // WKWebView on the local server) with a Dock icon and the usual Mac menus.
 
 import AppKit
 import Carbon.HIToolbox
 import UniformTypeIdentifiers
 import WebKit
-// Only Lectern.app is built with the Sparkle framework (packaging/macos/build_app.py);
+// Only Inkhall.app is built with the Sparkle framework (packaging/macos/build_app.py);
 // the developer helper compiles without it and simply has no updates.
 #if canImport(Sparkle)
 import Sparkle
@@ -41,7 +41,7 @@ do {
 }
 let base = URL(string: "http://127.0.0.1:\(port)")!
 
-// Lectern.app ships the server and its tools inside the bundle.
+// Inkhall.app ships the server and its tools inside the bundle.
 let resources = Bundle.main.resourceURL ?? URL(fileURLWithPath: "/nonexistent")
 let bundledServer = resources.appendingPathComponent("backend/lectern-server/lectern-server")
 let bundledBin = resources.appendingPathComponent("bin")
@@ -87,7 +87,7 @@ func listeningPIDs() -> [Int32] {
     return out.split(whereSeparator: \.isNewline).compactMap { Int32($0) }
 }
 
-/// Stop a leftover Lectern server (an older install still running on our port)
+/// Stop a leftover Inkhall server (an older install still running on our port)
 /// so the app never shows its old interface. Never touches a recording in progress.
 // Waits until the port is really free: a fixed sleep let a slow old server
 // outlive it and keep answering for the new app.
@@ -109,7 +109,7 @@ let readyPollTries = 300
 // share that run, not start a second server.
 var ensureWaiters: [(Bool) -> Void] = []
 
-/// Start the Lectern server if nothing answers, then call `then(ok)` on the main thread.
+/// Start the Inkhall server if nothing answers, then call `then(ok)` on the main thread.
 func ensureServer(_ then: @escaping (Bool) -> Void) {
     ensureWaiters.append(then)
     guard ensureWaiters.count == 1 else { return }
@@ -296,7 +296,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
 }
 
 // -------------------------------------------------------------- the window
-/// Lectern's own window in the bundled app: the web UI on 127.0.0.1 in a
+/// Inkhall's own window in the bundled app: the web UI on 127.0.0.1 in a
 /// WKWebView. Links that leave the local server (help, donate, licences) and
 /// file downloads open in the default browser.
 final class MainWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
@@ -335,7 +335,7 @@ final class MainWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDe
     }
 
     func showStarting() {
-        web.loadHTMLString(Self.placeholderHTML(title: "Starting Lectern", detail: "One moment.", failed: false), baseURL: nil)
+        web.loadHTMLString(Self.placeholderHTML(title: "Starting Inkhall", detail: "One moment.", failed: false), baseURL: nil)
     }
 
     /// The server did not come up: say so in the window instead of leaving it blank.
@@ -343,8 +343,8 @@ final class MainWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDe
         appLoaded = false
         pendingHash = nil
         web.loadHTMLString(Self.placeholderHTML(
-            title: "Lectern could not start",
-            detail: "Its server did not respond. Quit Lectern and open it again. If this keeps happening, "
+            title: "Inkhall could not start",
+            detail: "Its server did not respond. Quit Inkhall and open it again. If this keeps happening, "
                 + "the log is at ~/Library/Application Support/Lectern/logs/server.out.",
             failed: true), baseURL: nil)
     }
@@ -368,7 +368,7 @@ final class MainWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDe
         super.init()
         web.navigationDelegate = self
         web.uiDelegate = self
-        window.title = "Lectern"
+        window.title = "Inkhall"
         window.minSize = NSSize(width: 380, height: 520)
         window.contentView = web
         window.isReleasedWhenClosed = false
@@ -503,16 +503,16 @@ func installMainMenu(settings: Selector, target: AnyObject) {
         main.addItem(item)
         return m
     }
-    let appMenu = submenu("Lectern")
-    appMenu.addItem(withTitle: "About Lectern",
+    let appMenu = submenu("Inkhall")
+    appMenu.addItem(withTitle: "About Inkhall",
                     action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
     if let checkItem { appMenu.addItem(checkItem) }
     appMenu.addItem(.separator())
     let s = appMenu.addItem(withTitle: "Settings…", action: settings, keyEquivalent: ",")
     s.target = target
     appMenu.addItem(.separator())
-    appMenu.addItem(withTitle: "Hide Lectern", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-    appMenu.addItem(withTitle: "Quit Lectern", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    appMenu.addItem(withTitle: "Hide Inkhall", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    appMenu.addItem(withTitle: "Quit Inkhall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     let edit = submenu("Edit")
     edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
     edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
@@ -544,7 +544,7 @@ final class Controller: NSObject, NSMenuDelegate {
         render()
         onHotKey = { [weak self] in self?.toggle() }
         installHotKeyHandler()
-        // Opening Lectern.app should open Lectern, not just a menu bar icon: show the
+        // Opening Inkhall.app should open Inkhall, not just a menu bar icon: show the
         // window now (with a loading state) and fill it in when the server answers.
         if isBundled { openLecternUI() }
         ensureServer { [weak self] ok in
@@ -583,7 +583,7 @@ final class Controller: NSObject, NSMenuDelegate {
     func render() {
         guard let button = item.button else { return }
         let symbol = recording ? "record.circle.fill" : "mic"
-        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "Lectern")
+        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "Inkhall")
         img?.isTemplate = !recording
         button.image = img
         button.contentTintColor = recording ? .systemRed : nil
@@ -603,7 +603,7 @@ final class Controller: NSObject, NSMenuDelegate {
         busy = true
         let wasRecording = recording
         ensureServer { ok in
-            guard ok else { self.busy = false; return self.alert("Lectern isn't running and could not be started.") }
+            guard ok else { self.busy = false; return self.alert("Inkhall isn't running and could not be started.") }
             request("api/record/toggle", method: "POST", timeout: 30) { json, code in
                 self.busy = false
                 if code == 200 {
@@ -665,8 +665,8 @@ final class Controller: NSObject, NSMenuDelegate {
         }
         let keyHint = current.enabled ? "   \(current.label)" : ""
         if !online {
-            _ = add("Lectern is not running", nil)
-            _ = add("Start Lectern", #selector(openApp))
+            _ = add("Inkhall is not running", nil)
+            _ = add("Start Inkhall", #selector(openApp))
         } else if recording {
             _ = add("Recording: \(status["title"] as? String ?? "")", nil)
             _ = add("Stop & transcribe\(keyHint)", #selector(toggleAction))
@@ -681,10 +681,10 @@ final class Controller: NSObject, NSMenuDelegate {
             _ = add("Shortcut \(current.label) is taken by another app", nil)
         }
         menu.addItem(.separator())
-        _ = add("Open Lectern", #selector(openApp))
+        _ = add("Open Inkhall", #selector(openApp))
         _ = add("Change shortcut…", #selector(openShortcutSettings))
         menu.addItem(.separator())
-        _ = add(isBundled ? "Quit Lectern" : "Quit menu bar helper", #selector(quit))
+        _ = add(isBundled ? "Quit Inkhall" : "Quit menu bar helper", #selector(quit))
     }
 }
 
@@ -705,7 +705,7 @@ func finishLoading(_ ok: Bool) {
     if ok { mainWindow?.loadApp() } else { mainWindow?.showError() }
 }
 
-/// Open Lectern now. The bundled app shows its window straight away and fills it in
+/// Open Inkhall now. The bundled app shows its window straight away and fills it in
 /// when the server answers; the developer helper opens the browser once it does.
 func openLecternUIWhenReady(hash: String? = nil) {
     guard isBundled else { return ensureServer { _ in openLecternUI(hash: hash) } }
@@ -714,13 +714,13 @@ func openLecternUIWhenReady(hash: String? = nil) {
     ensureServer { ok in finishLoading(ok) }
 }
 
-/// Clicking the Dock icon (or opening Lectern.app again) brings the window back.
+/// Clicking the Dock icon (or opening Inkhall.app again) brings the window back.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard bundledServerMissing else { return }
         let a = NSAlert()
-        a.messageText = "Lectern is damaged"
-        a.informativeText = "Its server is missing from \(bundledServer.path). Download Lectern again."
+        a.messageText = "Inkhall is damaged"
+        a.informativeText = "Its server is missing from \(bundledServer.path). Download Inkhall again."
         a.runModal()
         NSApp.terminate(nil)
     }
@@ -739,7 +739,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let app = NSApplication.shared
-// Lectern.app is a normal app with a Dock icon; the developer helper stays menu-bar only.
+// Inkhall.app is a normal app with a Dock icon; the developer helper stays menu-bar only.
 app.setActivationPolicy(isBundled ? .regular : .accessory)
 let delegate = AppDelegate()
 app.delegate = delegate

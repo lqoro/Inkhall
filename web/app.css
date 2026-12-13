@@ -1,7 +1,7 @@
-/* Lectern: "Lecture Hall" layout in the Lectern website palette (lectern-site/style.css).
+/* Inkhall: "Lecture Hall" layout in the Inkhall website palette (lectern-site/style.css).
    Dark = the site exactly (ground #0d1015, surface #161a21, step #1f242d, ink #f2f4f7, blue #5b87ff);
    light = the same blue-grey family inverted (ground #f2f4f7, ink #0d1015, deeper blue for text).
-   Lectern blue marks where you are (playhead, the sentence playing, the note it came from, Jump to
+   Inkhall blue marks where you are (playhead, the sentence playing, the note it came from, Jump to
    current) as a stroke behind ink, and is also the colour of controls and focus. Reading text (transcript, notes) is serif; chrome stays system sans; times and counts are
    monospaced. System fonts only: the app makes no network requests, so no web fonts.
    Themes: light is :root; dark applies via prefers-color-scheme unless <html data-theme="light">,
