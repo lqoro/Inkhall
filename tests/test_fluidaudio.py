@@ -94,21 +94,21 @@ class RunsParakeet(unittest.TestCase):
         self.assertIn("ANE busy", str(cm.exception))
 
 
-    def test_no_fallback_without_a_whisper_model(self):
+    def test_failure_has_no_second_model_to_fall_back_on(self):
         os.environ["FAKE_FAIL"] = "1"
         with self.assertRaises(self.transcribe.TranscriptionError) as cm:
             self.transcribe.run_with_fallback(self.wav, Path(self.tmp) / "w.raw")
         msg = str(cm.exception)
-        self.assertTrue(msg.startswith("Parakeet could not transcribe"), msg)
-        self.assertIn("download a Whisper model in Settings", msg)
+        self.assertTrue(msg.startswith("The speech model could not transcribe"), msg)
+        self.assertNotIn("Whisper", msg)
         self.assertIn("fluidaudiocli exited 3", msg)                # the cause is kept for the log
 
-    def test_missing_engine_without_a_whisper_model_is_actionable(self):
+    def test_missing_engine_is_actionable(self):
         self.transcribe.config.FLUIDAUDIO_CLI = str(Path(self.tmp) / "gone" / "fluidaudiocli")
         with self.assertRaises(self.transcribe.TranscriptionError) as cm:
             self.transcribe.run_with_fallback(self.wav, Path(self.tmp) / "w.raw")
         msg = str(cm.exception)
-        self.assertIn("download a Whisper model in Settings", msg)
+        self.assertNotIn("Whisper", msg)
         self.assertIn("fluidaudiocli is not installed", msg)
         self.assertNotIn("brew install whisper-cpp", msg)           # that hint is for whisper-cli
 

@@ -99,8 +99,8 @@ CATALOG: tuple[Model, ...] = (
     # M1 Pro 3.6 s / 0.16 GB, M4 2.2 s, against 26-34 s for the Whisper turbo builds; 9.8% word
     # disagreement with Whisper large-v3 (turbo q5_0: 7.2%, q4_0: 8.5%).
     Model("parakeet-tdt-0.6b-v3-coreml", "parakeet-tdt-0.6b-v3-coreml", 555, 400, 4,
-          "Fastest (Parakeet)", "Several times faster than the Whisper models, with slightly more "
-          "mistakes. Uses the Neural Engine of Apple chips. Covers 25 European languages, English included.",
+          "Parakeet", "Runs on the Neural Engine of Apple chips, so it is fast and light. "
+          "Covers 25 European languages, English included.",
           xrt_gpu=153.0, xrt_cpu=0.0, asset="parakeet-tdt-0.6b-v3-coreml.zip",
           required=("parakeet-tdt-0.6b-v3-coreml/config.json",),
           apple_only=True, min_macos=14,
