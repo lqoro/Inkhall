@@ -101,7 +101,7 @@ def to_markdown(doc: dict, title: str, recovery_note: str | None = None) -> str:
         out += [f"> {recovery_note}", ""]
     if doc.get("fallback") and not doc.get("sections"):
         out += [f"> No study notes for this recording: {doc['fallback']}.", ""]
-    elif doc.get("fallback"):
+    else:
         out += ["> These are the most important sentences taken verbatim from the "
                 "transcript.", ""]
     if doc.get("summary"):
@@ -122,6 +122,6 @@ def to_markdown(doc: dict, title: str, recovery_note: str | None = None) -> str:
         for i, q in enumerate(doc["quiz"], 1):
             out += [f"{i}. {q['q']}", f"   - {q['a']}"]
         out.append("")
-    out += ["---", "", "`~` marks an approximate timestamp: the note summarises a "
-            "stretch of the lecture rather than one sentence."]
+    if any(b.get("tier") != "precise" for sec in doc.get("sections") or [] for b in sec["bullets"]):
+        out += ["---", "", "`~` marks an approximate timestamp."]
     return "\n".join(out) + "\n"
