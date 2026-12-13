@@ -14,8 +14,10 @@ function Step($m) { Write-Host "==> $m" }
 function Fail($m) { Write-Host "FAIL: $m"; if (Test-Path "$work\server.err") { Get-Content "$work\server.err" -Tail 60 }; exit 1 }
 
 Step "bundled tools start"
-& "$bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+# keep the whole output: cutting the pipe early stops ffmpeg and fakes a failure
+$ver = & "$bin\ffmpeg.exe" -hide_banner -version
 if ($LASTEXITCODE -ne 0) { Fail "ffmpeg.exe did not run" }
+$ver | Select-Object -First 1
 & "$bin\whisper-cli.exe" --help *> "$work\whisper-help.txt"
 if ($LASTEXITCODE -ne 0) { Get-Content "$work\whisper-help.txt" -Tail 20; Fail "whisper-cli.exe did not run (missing DLL?)" }
 
