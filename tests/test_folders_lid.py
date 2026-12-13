@@ -74,7 +74,8 @@ class Supervise(unittest.TestCase):
         self.assertTrue(rec.status()["last_stop"]["paused"])
 
     def test_lid_poll_pauses_builtin_mic(self):
-        with mock.patch.object(recorder.pc, "IS_MAC", True):
+        # Pretend to be a Mac for the lid check only; the Mac-only F_FULLFSYNC is not on other runners.
+        with mock.patch.object(recorder.pc, "IS_MAC", True), mock.patch.object(recorder.pc, "fsync_fd", os.fsync):
             m, _, _ = self.run_supervised("MacBook Air Microphone", FakeProc(), lid=True)
         self.assertEqual(m["pause_reason"], recorder.REASON_LID)
 

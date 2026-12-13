@@ -197,8 +197,12 @@ class NotesGuards(unittest.TestCase):
         fresh_modules(tempfile.mkdtemp())
         self.notes = importlib.import_module("lectern.notes")
 
-    def run_generate(self, total_gb, free_gb, mac):
+    def run_generate(self, total_gb, free_gb, mac, system=None):
         n = self.notes
+        # Pretend to be that OS all the way: IS_MAC and platform.system() must agree on any runner.
+        real = n.hardware.platform.system
+        n.hardware.platform.system = lambda: system or ("Darwin" if mac else "Linux")
+        self.addCleanup(setattr, n.hardware.platform, "system", real)
         n.available = lambda: True
         n.hardware.total_ram_bytes = lambda: int(total_gb * 2**30)
         n.hardware.available_ram_bytes = lambda: int(free_gb * 2**30)
@@ -219,16 +223,11 @@ class NotesGuards(unittest.TestCase):
         self.assertIn("not enough free memory", doc["fallback"])
 
     def test_windows_needs_16gb_for_the_notes_model(self):
-        sysname = self.notes.hardware.platform.system
-        self.notes.hardware.platform.system = lambda: "Windows"
-        try:
-            called, doc = self.run_generate(8, 4, mac=False)
-            self.assertEqual(called, [])
-            self.assertIn("too little memory", doc["fallback"])
-            called, _ = self.run_generate(16, 4, mac=False)
-            self.assertEqual(called, [1])
-        finally:
-            self.notes.hardware.platform.system = sysname
+        called, doc = self.run_generate(8, 4, mac=False, system="Windows")
+        self.assertEqual(called, [])
+        self.assertIn("too little memory", doc["fallback"])
+        called, _ = self.run_generate(16, 4, mac=False, system="Windows")
+        self.assertEqual(called, [1])
 
     def test_mac_with_low_reported_free_ram_still_uses_llm(self):
         called, _ = self.run_generate(8, 1, mac=True)     # the real 8 GB M1 case
