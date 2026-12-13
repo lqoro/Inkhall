@@ -1920,7 +1920,7 @@ $("dlCancel").onclick = async () => { await jpost("/api/models/download/cancel")
 
 // Plain link-outs; they open in the browser and send nothing by themselves.
 // An empty URL hides its link (e.g. donations until the page exists).
-const REPO = "https://github.com/lqoro/Lectern";
+const REPO = "https://github.com/lqoro/Inkhall";
 const HELP_LINKS = [
   ["Report a bug", `${REPO}/issues/new?template=bug.yml`],
   ["Request a feature", `${REPO}/issues/new?template=feature.yml`],
