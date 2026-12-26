@@ -6,11 +6,11 @@ inside. Someone who downloads it needs no Homebrew, Terminal or Xcode.
 
 ## Build it (no Apple developer account needed)
 
-On an Apple Silicon Mac with this repo's `.venv` set up (`./install.sh`):
+On an Apple Silicon Mac with Xcode or its command line tools and Homebrew:
 
 ```bash
-brew install cmake
-.venv/bin/python packaging/macos/build_app.py
+brew install cmake python@3.12
+python3.12 packaging/macos/build_app.py
 ```
 
 The first build compiles whisper.cpp and FFmpeg from pinned sources and takes
@@ -21,12 +21,12 @@ pages, whisper-cli and the AAC encoder.
 
 ## Try it on your own Mac
 
-1. Quit any Inkhall server that is already running (the app reuses whatever
-   answers on port 8477, so you would be testing the old one), and remove the
-   old menu bar helper so the two don't fight over ⌘L:
+1. Quit any Inkhall that is already running (the app reuses whatever answers on
+   port 8477, so you would be testing the old one). If you installed the menu bar
+   helper from source, remove it so the two don't fight over ⌘L:
    `.venv/bin/python -m lectern.menubar uninstall`
 2. Open `dist/Inkhall-<version>.dmg` and drag Inkhall to Applications.
-3. Open Inkhall. It should open in your browser, show the mic icon in the menu
+3. Open Inkhall. It should open in its own window, show the mic icon in the menu
    bar, and ask for the microphone the first time you record.
 4. Download a speech model in Settings, record a short lecture, check the
    transcript and click-to-jump, then try ⌘L from another app.
@@ -50,14 +50,14 @@ refuse to open it until the next two steps are done.
 3. Build and sign with the hardened runtime:
 
    ```bash
-   .venv/bin/python packaging/macos/build_app.py \
+   python3.12 packaging/macos/build_app.py \
      --identity "Developer ID Application: YOUR NAME (YOUR_TEAM_ID)"
    ```
 
 4. Sign the disk image, notarize it, and staple the ticket:
 
    ```bash
-   VERSION=$(.venv/bin/python -c 'from lectern import config; print(config.VERSION)')
+   VERSION=$(python3.12 -c 'from lectern import config; print(config.VERSION)')
    codesign --sign "Developer ID Application: YOUR NAME (YOUR_TEAM_ID)" --timestamp dist/Inkhall-$VERSION.dmg
    xcrun notarytool submit dist/Inkhall-$VERSION.dmg --keychain-profile lectern-notary --wait
    xcrun stapler staple dist/Inkhall-$VERSION.dmg
@@ -69,7 +69,7 @@ refuse to open it until the next two steps are done.
    the GitHub Release **before** the feed goes live:
 
    ```bash
-   .venv/bin/python packaging/macos/make_appcast.py dist/Inkhall-$VERSION.dmg \
+   python3.12 packaging/macos/make_appcast.py dist/Inkhall-$VERSION.dmg \
      --notes web/whatsnew/$VERSION.html --out ~/lectern-site/appcast.xml
    cd ~/lectern-site && git add appcast.xml && git commit -m "feat: update feed $VERSION" \
      && npx vercel deploy --prod --yes
@@ -90,6 +90,5 @@ add only what the log or a crash asks for.
 ## Not done yet
 
 - Intel Macs: the build is Apple Silicon only.
-- The UI still opens in the browser; a native window would come later.
 - Updates need the Sparkle framework in `build/macos/src/sparkle-*` (fetched and
   checked against a pinned hash by `build_app.py`). Windows has no update check.
