@@ -12,7 +12,7 @@ on your computer, and lets you click any word to hear that moment.
 
 - A Mac with Apple Silicon (M1 or newer)
 - macOS 14 or newer
-- About 555 MB for the speech model, downloaded once
+- 3 GB of free disk space. The speech model is about 555 MB, downloaded once
 
 ## Install
 
@@ -31,7 +31,7 @@ The app is signed and notarized by Apple.
   without internet.
 - **Click a word to hear it.** The audio jumps to that moment.
 - **Picks out key lines.** The notes are sentences copied word for word from the
-  transcript. Click one to jump to it. Nothing is rewritten.
+  transcript. Click one to jump to it.
 - **Imports recordings.** Add a video or audio file you already have and get the
   same clickable transcript.
 - **Sorts lectures by class.** Each class is a normal folder in `~/Lectures`.

@@ -23,6 +23,8 @@ export LECTERN_FLUIDAUDIO=/Applications/Inkhall.app/Contents/Resources/bin/fluid
 A source copy uses your real `~/Lectures`. To keep test data apart, set
 `LECTERN_ROOT` and `LECTERN_SUPPORT` to empty folders before you start it, and
 `LECTERN_PORT` if the app is open.
+To reuse the speech model you already have, also run
+`export LECTERN_MODEL_DIR="$HOME/Library/Application Support/Lectern/models"`.
 
 `./install.sh --menubar` adds a menu bar helper with a global shortcut for the
 source copy. Remove it with `.venv/bin/python -m lectern.menubar uninstall`.
