@@ -420,7 +420,7 @@ class TrashSweep(Base):
         pc = importlib.import_module("lectern.platform_compat")
         with self.decoder(True):
             self.recovery.sweep_trash()
-        self.assertEqual(self.decodes[0][0], pc.low_priority(["ffmpeg"])[0][0])
+        self.assertEqual(self.decodes[0][0], pc.low_priority([self.config.FFMPEG])[0][0])
         self.assertFalse(self.entry.exists())
 
     def test_a_failed_entry_is_not_decoded_again_until_it_changes(self):
