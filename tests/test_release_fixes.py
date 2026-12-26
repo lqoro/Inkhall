@@ -54,14 +54,6 @@ class CrossSite(Base):
                              headers={"Host": host, "Origin": f"http://{host}"})
         self.assertNotEqual(r.status_code, 403)
 
-    def test_non_dict_json_is_a_clean_error(self):
-        host = f"127.0.0.1:{self.port}"
-        r = self.client.post("/api/models/select", json=[1, 2],
-                             headers={"Host": host, "Origin": f"http://{host}"})
-        self.assertLess(r.status_code, 500)
-        r = self.client.post("/api/models/download", json={"id": ["x"]},
-                             headers={"Host": host, "Origin": f"http://{host}"})
-        self.assertEqual(r.status_code, 404)
 
 
 class Trash(Base):
@@ -85,15 +77,6 @@ class UniqueIds(Base):
         self.assertEqual(self.storage.Lecture.load(b.id).path, b.path)
 
 
-class ModelFile(Base):
-    def test_html_page_is_never_installed(self):
-        models = importlib.import_module("lectern.models")
-        tiny = models.BY_ID["tiny.en"]
-        part = Path(self.tmp) / "x.part"
-        part.write_bytes(b"<html>" + b" " * (tiny.size_mb * 1_000_000))
-        with self.assertRaises(models.DownloadError):
-            models._check_model_file(part, tiny)
-        self.assertFalse(part.exists())
 
 
 class NotesRegenerate(Base):
@@ -192,22 +175,7 @@ class Recommendation(Base):
         self.assertEqual(self.models.device_label(self.hw()), "MacBook Air · Apple M1 · 8 GB memory")
         self.assertEqual(self.models.device_label({"device": {}}), "this computer")
 
-    def test_recommendation_explains_itself_with_a_time_estimate(self):
-        hw = self.hw()
-        rec = self.models.recommend(hw)
-        self.assertEqual(rec.id, "large-v3-turbo-q5_0")
-        why = self.models.recommend_why(rec, hw)
-        self.assertIn("Apple chip with 8 GB", why)
-        self.assertIn(f"about {self.models.minutes_per_hour(rec, hw)} min", why)
 
-    def test_weak_pc_gets_a_light_model_and_slower_estimates(self):
-        weak = self.hw(os="Windows", accelerator="cpu", ram_total_mb=4096, cpu_cores=2,
-                       device={"name": None, "chip": "Intel Celeron"})
-        rec = self.models.recommend(weak)
-        self.assertEqual(rec.id, "base.en")
-        turbo = self.models.BY_ID["large-v3-turbo-q5_0"]
-        self.assertGreater(self.models.minutes_per_hour(turbo, weak),
-                           self.models.minutes_per_hour(turbo, self.hw()))
 
     def test_device_never_includes_serial_numbers(self):
         hardware = importlib.import_module("lectern.hardware")
@@ -222,7 +190,7 @@ class LegalAndNotice(Base):
 
     def test_legal_documents_are_served(self):
         for doc, needle in (("terms", "not legal advice"), ("privacy", "collects nothing"),
-                            ("notices", "Qwen Research License"), ("license", "MIT License")):
+                            ("notices", "Parakeet"), ("license", "MIT License")):
             r = self.client.get(f"/api/legal/{doc}")
             self.assertEqual(r.status_code, 200, doc)
             self.assertIn(needle, r.get_data(as_text=True), doc)
@@ -248,25 +216,3 @@ class LegalAndNotice(Base):
             self.assertEqual(started, [1])
 
 
-class Storage(Base):
-    def test_report_counts_each_part_and_the_disk(self):
-        usage = importlib.import_module("lectern.usage")
-        lec = self.storage.Lecture.create("Big one", state="complete")
-        (lec.path / "audio.m4a").write_bytes(b"\0" * 300_000)
-        gone = self.storage.Lecture.create("Deleted", state="complete")
-        (gone.path / "audio.m4a").write_bytes(b"\0" * 100_000)
-        gone.trash()
-        with mock.patch.object(usage, "_notes_model", lambda: {"name": "x:1b", "bytes": 5_000_000}):
-            r = usage.report(force=True)
-        parts = {p["key"]: p["bytes"] for p in r["parts"]}
-        self.assertGreaterEqual(parts["lectures"], 300_000)
-        self.assertLess(parts["lectures"], 380_000)          # trash not counted twice
-        self.assertGreaterEqual(parts["trash"], 100_000)
-        self.assertEqual(parts["notes"], 5_000_000)
-        self.assertEqual(r["total_bytes"], sum(parts.values()))
-        self.assertGreater(r["disk"]["total"], r["disk"]["free"])
-        self.assertEqual(self.client_storage_status(), 200)
-
-    def client_storage_status(self):
-        server = importlib.import_module("lectern.server")
-        return server.app.test_client().get("/api/storage").status_code

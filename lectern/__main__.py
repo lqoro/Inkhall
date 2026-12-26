@@ -14,7 +14,7 @@ from .server import create_app
 
 def _claim_port() -> socket.socket | None:
     """Bind the port BEFORE the app starts: startup recovery must never run in
-    a second copy (a second Lectern.bat double-click, a second app launch),
+    a second copy (a second Inkhall.bat double-click, a second app launch),
     where it would "recover" lectures the first copy is still processing."""
     family = socket.AF_INET6 if ":" in config.HOST else socket.AF_INET
     sock = socket.socket(family, socket.SOCK_STREAM)
@@ -60,7 +60,7 @@ def main() -> int:
     # max_request_body_size: waitress refuses bodies over 1 GB by default,
     # which a long lecture video easily exceeds (see /api/import).
     serve(app, sockets=[sock], threads=8,
-          ident="Lectern", clear_untrusted_proxy_headers=True,
+          ident="Inkhall", clear_untrusted_proxy_headers=True,
           max_request_body_size=16 * 1024**3)
     return 0
 

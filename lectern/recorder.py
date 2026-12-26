@@ -32,7 +32,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import audio, capture, config, storage
+from . import audio, capture, config, live, storage
 from . import pcm
 from . import platform_compat as pc
 from .storage import Lecture
@@ -137,7 +137,7 @@ def _require_capture_helper() -> None:
     raise audio.PreflightError(
         "helper_unavailable",
         "The microphone helper could not be built. Install Apple's command line "
-        "tools (run: xcode-select --install), then restart Lectern.")
+        "tools (run: xcode-select --install), then restart Inkhall.")
 
 class RecorderBusy(RuntimeError):
     pass
@@ -235,9 +235,17 @@ class Recorder:
                     f"Not enough free disk space to start "
                     f"({storage.free_bytes()/1e9:.1f} GB free).")
 
-            device = audio.resolve_device(fresh=True)   # indices shift; never cache this
-            if not skip_probe:
+            # A mic test that just passed in the dialog (/api/preflight) is
+            # reused when the device resolves to the same one (name AND index)
+            # from a listing at most audio._CACHE_TTL old. Otherwise list
+            # afresh -- indices shift -- and test again. The hotkey path
+            # (skip_probe) has no dialog, so it always lists afresh.
+            tested = None if skip_probe else audio.recent_preflight()
+            audio.forget_preflight()
+            device = audio.resolve_device(fresh=tested is None)
+            if not skip_probe and device != tested:
                 audio.probe(device)          # raises PreflightError with a kind
+                audio.forget_preflight()     # used by this start
 
             _require_capture_helper()        # before anything is created
 
@@ -267,7 +275,7 @@ class Recorder:
         try:
             storage.atomic_write_json(lec.work / "recording.json", {
                 "pid": proc.pid,
-                "boot_sec": storage.boot_seconds(),
+                "boot_sec": storage.boot_seconds(fresh=True),
                 "argv_token": lec.id,
                 "started_utc": storage.utcnow(),
                 "device_name": device.name,
@@ -294,6 +302,7 @@ class Recorder:
         self._pump.start()
         self._guard = threading.Thread(target=self._watch, daemon=True)
         self._guard.start()
+        _live_begin(lec.id)
         return self.status()
 
     @staticmethod
@@ -372,7 +381,9 @@ class Recorder:
                     elif k == "event":
                         self._state.event = v.strip()
         except Exception:
-            pass
+            # The watchdog still supervises the writer; this only loses the
+            # progress/event feed, so log it instead of crashing the thread.
+            log.warning("helper progress reader stopped", exc_info=True)
 
     def _watch(self) -> None:
         self._supervise(adopted=False)
@@ -694,6 +705,12 @@ class Recorder:
         return 1
 
     def _finish_locked(self, reason: str) -> None:
+        if self._state is not None:
+            try:
+                # Memory only: marks the last segment final for the live draft.
+                live.LIVE.capture_ended(self._state.lecture_id)
+            except Exception:
+                log.exception("could not notify the live transcriber")
         if self._caffeinate is not None:
             try:
                 self._caffeinate.terminate()
@@ -729,6 +746,7 @@ class Recorder:
                 self._state.last_progress = time.monotonic()
                 self._guard = threading.Thread(target=self._watch_adopted, daemon=True)
                 self._guard.start()
+                _live_begin(lec.id)
                 return lec.id
         return None
 
@@ -753,6 +771,15 @@ class Recorder:
 
 
 # ------------------------------------------------------------- helpers
+def _live_begin(lecture_id: str) -> None:
+    """Start the live draft for a writer that just started. Memory only (the
+    worker does all file work), and a failure never affects the recording."""
+    try:
+        live.LIVE.begin(lecture_id)
+    except Exception:
+        log.exception("could not start the live transcriber")
+
+
 def self_pause_reason(lec: Lecture, log_offset: int | None = None) -> str | None:
     """REASON_LID / REASON_SLEEP if the lecture's most recent writer stopped
     itself cleanly for the lid or sleep, else None. Reads only what that

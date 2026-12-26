@@ -13,7 +13,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: In Lectern, open Settings (⚙) and press "Copy diagnostics", then paste here. It contains system details only, no lecture content.
+      description: In Inkhall, open Settings (⚙) and press "Copy diagnostics", then paste here. It contains system details only, no lecture content.
       render: text
   - type: dropdown
     id: os

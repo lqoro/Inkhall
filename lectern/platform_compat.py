@@ -175,7 +175,7 @@ def keep_awake(pid: int):
                 stderr=subprocess.DEVNULL, start_new_session=True)
         if IS_LINUX and shutil.which("systemd-inhibit") and shutil.which("tail"):
             return subprocess.Popen(
-                ["systemd-inhibit", "--what=sleep:idle", "--who=Lectern",
+                ["systemd-inhibit", "--what=sleep:idle", "--who=Inkhall",
                  "--why=Recording a lecture", "--mode=block",
                  "tail", f"--pid={pid}", "-f", "/dev/null"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

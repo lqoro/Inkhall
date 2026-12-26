@@ -98,7 +98,7 @@ def build_markdown(lec: Lecture) -> str | None:
         if para:
             out += [f"**[{_clock(start)}]** " + " ".join(para), ""]
 
-    out += ["---", "*Exported from Lectern. Timestamps match the recording; "
+    out += ["---", "*Exported from Inkhall. Timestamps match the recording; "
             "notes written by a small language model can contain mistakes, "
             "so check anything important against the audio.*", ""]
     return "\n".join(out)

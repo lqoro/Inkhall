@@ -1,4 +1,4 @@
-/* Lectern front end.
+/* Inkhall front end.
  *
  * Performance shape that matters on an 8 GB M1:
  *  - Sentences are the DOM unit (~400-600 <p> nodes for a 50-min lecture).
@@ -28,6 +28,16 @@ const fmt = (s) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`
            : `${m}:${String(x).padStart(2, "0")}`;
 };
+// "Tue, Oct 27, 2:20 PM"; the year only when it is not this year.
+const niceDate = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(+d)) return "";
+  const o = { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  return d.toLocaleString(undefined, o);
+};
+const PLAY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z"/></svg>';
+const PAUSE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5h2v9H5zM9 3.5h2v9H9z"/></svg>';
 const clock = (s) => { s = Math.floor(s || 0);
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
 
@@ -147,6 +157,17 @@ function setFollow(on) {
   $("jumpNow").classList.toggle("hidden", on);
 }
 
+// The note the lecture has reached: the last one whose moment is at or before now.
+function markNowNote(ms) {
+  let best = null;
+  for (const b of document.querySelectorAll("#notes .nb")) {
+    const t = +b.dataset.t;
+    if (t <= ms + 400 && (!best || t >= +best.dataset.t)) best = b;
+  }
+  for (const b of document.querySelectorAll("#notes .nb.now")) if (b !== best) b.classList.remove("now");
+  if (best) best.classList.add("now");
+}
+
 function paint(ms) {
   const wi = wordAt(ms);
   if (wi === R.activeWord) return;
@@ -156,6 +177,7 @@ function paint(ms) {
   if (si !== R.activeSent) {
     if (R.activeSent >= 0 && R.els[R.activeSent]) R.els[R.activeSent].classList.remove("active");
     R.activeSent = si;
+    markNowNote(ms);
     if (si >= 0 && R.els[si]) {
       R.els[si].classList.add("active");
       keepHot(si);
@@ -201,11 +223,17 @@ audio.addEventListener("timeupdate", () => {
   if (d && Number.isFinite(d)) {
     $("durTime").textContent = fmt(d);
     $("seek").value = String(Math.round((audio.currentTime / d) * 1000));
+    moveTapeHead(audio.currentTime / d);
   }
 });
-audio.addEventListener("play", () => { $("playBtn").textContent = "❚❚"; loop(); });
-audio.addEventListener("pause", () => { $("playBtn").textContent = "▶"; cancelAnimationFrame(R.raf); });
-audio.addEventListener("ended", () => { $("playBtn").textContent = "▶"; });
+const playIcon = (playing) => {
+  $("playBtn").innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
+  $("playBtn").setAttribute("aria-label", playing ? "Pause" : "Play");
+};
+playIcon(false);
+audio.addEventListener("play", () => { playIcon(true); loop(); });
+audio.addEventListener("pause", () => { playIcon(false); cancelAnimationFrame(R.raf); });
+audio.addEventListener("ended", () => playIcon(false));
 audio.addEventListener("seeked", () => { if (R.doc) paint(audio.currentTime * 1000); });
 
 function loop() {
@@ -217,11 +245,60 @@ function loop() {
   R.raf = requestAnimationFrame(tick);
 }
 
+$("skipBack").onclick = () => { audio.currentTime = Math.max(0, audio.currentTime - 15); };
+$("skipFwd").onclick = () => { audio.currentTime = audio.currentTime + 15; };
 $("playBtn").onclick = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
 $("seek").oninput = (e) => {
   const d = audio.duration || (R.doc ? R.doc.duration_ms / 1000 : 0);
   if (d && Number.isFinite(d)) audio.currentTime = (e.target.value / 1000) * d;
+  moveTapeHead(e.target.value / 1000);
 };
+
+/* ------------------------------------------------------------- tape */
+// The whole lecture as one strip: how much was said in each slice (from the
+// word timings), where each note came from, and where the audio is now.
+const TAPE = { bins: 160, notes: [] };
+function drawTape() {
+  const svg = $("tapeSvg");
+  const total = R.doc ? R.doc.duration_ms : 0;
+  if (!total || !R.t0) { svg.innerHTML = ""; $("tapeScale").textContent = ""; return; }
+  // About one bar per 4 seconds, 40-160 bars, so short and long lectures both read.
+  const n = TAPE.bins = Math.max(40, Math.min(160, Math.round(total / 4000)));
+  const counts = new Array(n).fill(0);
+  for (const t of R.t0) counts[Math.min(n - 1, Math.floor((t / total) * n))]++;
+  const max = Math.max(1, ...counts);
+  svg.setAttribute("viewBox", `0 0 ${n} 40`);
+  let bars = "";
+  counts.forEach((c, i) => {
+    if (!c) return;
+    const h = 4 + (c / max) * 26;
+    bars += `<rect data-i="${i}" x="${i + 0.15}" y="${30 - h}" width="0.7" height="${h}"/>`;
+  });
+  const ticks = TAPE.notes.map((ms) => {
+    const x = (ms / total) * n;
+    return `<line x1="${x}" x2="${x}" y1="33" y2="40"/>`;
+  }).join("");
+  svg.innerHTML = `<g class="bars">${bars}</g>` +
+    `<line class="base" x1="0" x2="${n}" y1="30.5" y2="30.5"/><g class="ticks">${ticks}</g>`;
+  TAPE.heardTo = -1;
+  const mins = total / 60000, step = mins > 90 ? 30 : mins > 40 ? 10 : mins > 12 ? 5 : mins > 4 ? 1 : 0;
+  const marks = [];
+  if (step) for (let m = 0; m * 60000 < total * 0.97; m += step) marks.push(m * 60);
+  $("tapeScale").innerHTML = marks.map((sec) =>
+    `<span style="left:${(sec * 1000 / total) * 100}%">${fmt(sec)}</span>`).join("") +
+    `<span class="end">${fmt(total / 1000)}</span>`;
+  moveTapeHead(audio.duration ? audio.currentTime / audio.duration : 0);
+}
+function moveTapeHead(frac) {
+  const f = Math.max(0, Math.min(1, frac || 0));
+  $("tapeHead").style.left = `${f * 100}%`;
+  $("tapeFill").style.width = `${f * 100}%`;
+  // Bars already heard turn ink; only touch the ones that changed.
+  const upto = Math.floor(f * TAPE.bins);
+  if (upto === TAPE.heardTo) return;
+  for (const r of $("tapeSvg").querySelectorAll(".bars rect")) r.classList.toggle("on", +r.dataset.i < upto);
+  TAPE.heardTo = upto;
+}
 // Playback speed, 0.5x-2x. Remembered across lectures and restarts; set as the
 // default rate too, because loading a new src resets playbackRate to it.
 const RATES = [...$("rate").options].map((o) => parseFloat(o.value));
@@ -302,6 +379,7 @@ function noteButton(b) {
   const txt = document.createElement("span");
   txt.textContent = b.text;
   el.append(t, txt);
+  el.dataset.t = b.t_ms;
   el.title = b.tier === "region"
     ? "Approximate — this note summarises a stretch of the lecture. Jumps to about here."
     : (b.preview ? `Jumps to: “${b.preview}”` : "Jumps to this moment");
@@ -315,12 +393,13 @@ function noteButton(b) {
 function renderNotes(doc) {
   const host = $("notes");
   host.textContent = "";
+  TAPE.notes = (doc.sections || []).flatMap((s) => s.bullets.map((b) => b.t_ms)).filter(Number.isFinite);
+  drawTape();
   if (doc.fallback) {
     const w = document.createElement("p");
     w.className = "note-warn";
     w.textContent = (doc.sections || []).length
-      ? "Written without the language model (" + doc.fallback +
-        "). These are the most important sentences taken straight from the transcript."
+      ? "These are the most important sentences taken straight from the transcript."
       : "No study notes for this recording: " + doc.fallback + ".";
     host.appendChild(w);
   }
@@ -376,8 +455,7 @@ function renderNotes(doc) {
   }
   const foot = document.createElement("p");
   foot.className = "note-foot";
-  foot.innerHTML = `Written on this Mac by <code>${esc(doc.engine || "?")}</code>. ` +
-    `Dimmed timestamps are approximate. ` +
+  foot.innerHTML = `Made on this computer from your transcript. ` +
     `<button id="regenNotes" class="ghost tiny">Rewrite</button>`;
   host.appendChild(foot);
   $("regenNotes").onclick = async (e) => {
@@ -389,11 +467,13 @@ function renderNotes(doc) {
 
 /* ------------------------------------------------------------ routing */
 function showLibrary() {
+  leaveRecording();
   $("reader").classList.add("hidden");
   $("library").classList.remove("hidden");
   $("backBtn").classList.add("hidden");
   $("player").classList.add("hidden");
-  $("appTitle").textContent = "Lectern";
+  $("appTitle").textContent = "Inkhall";
+  $("crumb").classList.add("hidden"); $("deviceTag").classList.add("hidden");
   audio.pause(); audio.removeAttribute("src"); audio.load();
   R.id = null; R.doc = null;
   location.hash = "";
@@ -401,7 +481,9 @@ function showLibrary() {
 }
 
 async function openLecture(id) {
+  leaveRecording();
   R.id = id;
+  R.doc = null; R.notesKey = null; TAPE.notes = [];
   $("library").classList.add("hidden");
   $("reader").classList.remove("hidden");
   $("backBtn").classList.remove("hidden");
@@ -411,24 +493,137 @@ async function openLecture(id) {
   await refreshLecture(true);
 }
 
+// 404 means "not written yet" (still processing); anything else is a real
+// failure and is shown.
+async function fetchPart(id, part, what) {
+  try { return await api(`/api/lecture/${encodeURIComponent(id)}/${part}`); }
+  catch (e) {
+    if (e.status !== 404 && R.id === id) toast(`Could not load the ${what}.`);
+    return null;
+  }
+}
+
+// The live draft: same shape as the transcript plus draft/complete/live.
+const DRAFT_POLL_MS = 5000;
+const sameDraft = (a, b) => !!b.draft && a.words.w.length === b.words.w.length
+  && a.duration_ms === b.duration_ms && a.complete === b.complete;
+
+function showDraftNote(d) {
+  const n = $("draftNote");
+  if (!R.doc || !R.doc.draft) { n.classList.add("hidden"); return; }
+  n.textContent = d.state === "recording"
+    ? "Live draft — it grows about once a minute while you record."
+    : d.state === "paused"
+      ? "Draft so far. The full-quality transcript is made when you finish."
+      : d.state === "failed"
+        ? "Draft only — the full transcription did not finish. Use Process now to try again."
+        : "Draft — the full-quality transcript is being made and will replace this by itself.";
+  n.classList.remove("hidden");
+}
+
+// Swap the transcript in place (draft -> longer draft, or draft -> final),
+// keeping the sentence at the top of the pane where it was.
+function swapTranscript(doc) {
+  const pane = $("transcript").closest(".pane");
+  const top = pane.getBoundingClientRect().top;
+  let anchorMs = null, offset = 0;
+  for (const el of R.els) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > top) { anchorMs = R.doc.sents[+el.dataset.si].t0; offset = r.top - top; break; }
+  }
+  const atTop = pane.scrollTop === 0;
+  buildIndex(doc); renderTranscript(doc); drawTape();
+  if (anchorMs !== null && !atTop && R.els.length) {
+    const si = Math.max(0, sentOfWord(wordAt(anchorMs)));
+    pane.scrollTop += R.els[si].getBoundingClientRect().top - top - offset;
+  }
+  if (!audio.paused || audio.currentTime) paint(audio.currentTime * 1000);
+}
+
+let jobTimer = 0;
 async function refreshLecture(first) {
   if (!R.id) return;
+  const id = R.id;
+  // Everything the page needs is requested at once. On the first open the
+  // library list (if loaded) says which of transcript/notes exist, so those
+  // start now instead of after the lecture record comes back.
+  const hint = first ? L.lectures.find((x) => x.id === id) : null;
+  let tP = first && (!hint || hint.has_transcript || hint.has_draft)
+    ? fetchPart(id, "transcript", "transcript") : null;
+  let nP = first && (!hint || hint.has_notes) ? fetchPart(id, "notes", "notes") : null;
+  const foldersP = L.folders.length ? null : refreshFolders();
   let d;
-  try { d = await api(`/api/lecture/${encodeURIComponent(R.id)}`); }
+  try { d = await api(`/api/lecture/${encodeURIComponent(id)}`); }
   catch { toast("Could not load that lecture."); return showLibrary(); }
+  if (R.id !== id) return;
 
   R.lastLecture = d;
   $("lecTitle").textContent = d.title;
-  $("appTitle").textContent = d.folder || d.course || "Lectern";
+  $("appTitle").textContent = d.folder || d.course || "Inkhall";
+  $("crumb").classList.remove("hidden"); $("deviceTag").classList.remove("hidden");
+  $("crumbTitle").textContent = d.title;
+  $("lecDur").textContent = d.duration_ms ? fmt(d.duration_ms / 1000) : "";
   const bits = [];
-  if (d.created_utc) bits.push(new Date(d.created_utc).toLocaleString());
+  if (d.created_utc) bits.push(niceDate(d.created_utc));
   if (d.duration_ms) bits.push(fmt(d.duration_ms / 1000));
   if (d.words) bits.push(`${d.words.toLocaleString()} words`);
   if (d.bytes) bits.push(`${(d.bytes / 1e6).toFixed(1)} MB`);
   $("lecMeta").textContent = bits.join(" · ");
 
-  await renderClassRow(d);
-  if (!(d.job && !d.job.done)) {           // the job loop already refreshes
+  const running = !!(d.job && !d.job.done);
+  const job = d.job;
+
+  // Transcript: render the moment it arrives, independent of notes/class row.
+  // A live draft (written while recording) is shown until the real transcript
+  // exists, and refetched on every refresh until then: the request is
+  // conditional, so an unchanged draft costs a 304.
+  if (!tP && (d.has_transcript || d.has_draft) && (!R.doc || R.doc.draft)) {
+    tP = fetchPart(id, "transcript", "transcript");
+  }
+  const tDone = tP && tP.then((doc) => {
+    if (!doc || R.id !== id) return;
+    if (R.doc && !R.doc.draft) return;               // the final one is never replaced
+    if (R.doc && sameDraft(R.doc, doc)) return;
+    if (R.doc) swapTranscript(doc);
+    else { buildIndex(doc); renderTranscript(doc); drawTape(); }
+    $("durTime").textContent = fmt(doc.duration_ms / 1000);
+  }).then(() => showDraftNote(d));
+  if (!tP) showDraftNote(d);
+  if (!d.has_transcript && !d.has_draft && !job && !R.doc) {
+    $("transcript").innerHTML =
+      `<p class="muted">No transcript yet. <button id="reproc" class="ghost">Process now</button></p>`;
+    const b = $("reproc");
+    if (b) b.onclick = async () => {
+      await jpost(`/api/lecture/${encodeURIComponent(R.id)}/process`);
+      refreshLecture(false);
+    };
+  }
+
+  // Notes: only fetched/rebuilt when they could have changed -- they appear
+  // (has_notes) or a rewrite starts/finishes (job running flips).
+  const notesKey = `${d.has_notes}|${running}`;
+  let nDone = null;
+  if (notesKey !== R.notesKey) {
+    R.notesKey = notesKey;
+    if (d.has_notes) {
+      nDone = (nP || fetchPart(id, "notes", "notes")).then((doc) => {
+        if (doc && R.id === id) renderNotes(doc);
+      });
+    } else if (!job) {
+      $("notes").innerHTML =
+        `<p class="muted">No notes yet. ` +
+        `<button id="genNotes" class="ghost">Write study notes</button></p>`;
+      const g = $("genNotes");
+      if (g) g.onclick = async () => {
+        g.disabled = true; g.textContent = "starting…";
+        await jpost(`/api/lecture/${encodeURIComponent(R.id)}/notes/regenerate`);
+        refreshLecture(false);
+      };
+    }
+  }
+
+  const classRow = renderClassRow(d);
+  if (!running) {                          // the job loop already refreshes
     recheckWhilePending("lecture", d.pending_folder != null, () => refreshLecture(false));
   }
 
@@ -440,7 +635,7 @@ async function refreshLecture(first) {
   // and idle — never while it is actively processing, and never while a
   // DIFFERENT lecture is being recorded right now.
   const resumable = ["paused", "complete", "failed"].includes(d.state)
-    && !(d.job && !d.job.done) && !recActive;
+    && !running && !recActive;
   const rb = $("resumeBox");
   if (resumable) {
     rb.classList.remove("hidden");
@@ -448,30 +643,39 @@ async function refreshLecture(first) {
       ? pausedText(d)
       : "Missed something? You can record more into this same lecture.";
     $("resumeBtn").textContent = d.state === "paused" ? "Continue recording" : "Record more";
+    // Finished lectures get a quiet one-line offer, not a banner.
+    rb.classList.toggle("quiet", d.state !== "paused");
     // A paused lecture can be finished without recording more.
     $("finishBtn").classList.toggle("hidden", d.state !== "paused");
   } else {
     rb.classList.add("hidden");
   }
 
-  const job = d.job;
   const box = $("jobBox");
-  if (job && !job.done) {
+  clearTimeout(jobTimer);
+  if (running) {
     box.classList.remove("hidden");
     $("jobStage").textContent = job.message || job.stage;
-    $("jobPct").textContent = job.percent ? `${job.percent}%` : "";
-    $("jobFill").style.width = `${job.percent || 0}%`;
+    // Parakeet reports no progress while it runs: a moving bar, not a stuck number.
+    const indet = !!job.indeterminate;
+    $("jobFill").parentElement.classList.toggle("indeterminate", indet);
+    $("jobPct").textContent = !indet && job.percent ? `${job.percent}%` : "";
+    $("jobFill").style.width = indet ? "" : `${job.percent || 0}%`;
     $("jobHint").textContent =
       "This runs in the background on this computer. You can leave this page.";
-    setTimeout(() => refreshLecture(false), 1200);
+    jobTimer = setTimeout(() => refreshLecture(false), 1200);
   } else if (job && job.error) {
     box.classList.remove("hidden");
     $("jobStage").textContent = "Processing failed";
     $("jobPct").textContent = "";
+    $("jobFill").parentElement.classList.remove("indeterminate");
     $("jobFill").style.width = "0%";
     $("jobHint").textContent = job.error;
   } else {
     box.classList.add("hidden");
+  }
+  if (!running && d.state === "recording") {
+    jobTimer = setTimeout(() => refreshLecture(false), DRAFT_POLL_MS);   // the live draft grows
   }
 
   if (d.has_audio) {
@@ -480,45 +684,15 @@ async function refreshLecture(first) {
     if (!audio.src || !audio.src.endsWith(src)) audio.src = src;
   } else $("player").classList.add("hidden");
 
-  if (d.has_notes) {
-    try { renderNotes(await api(`/api/lecture/${encodeURIComponent(R.id)}/notes`)); }
-    catch { /* not ready */ }
-  } else if (!job) {
-    $("notes").innerHTML =
-      `<p class="muted">No notes yet. ` +
-      `<button id="genNotes" class="ghost">Write study notes</button></p>`;
-    const g = $("genNotes");
-    if (g) g.onclick = async () => {
-      g.disabled = true; g.textContent = "starting…";
-      await jpost(`/api/lecture/${encodeURIComponent(R.id)}/notes/regenerate`);
-      refreshLecture(false);
-    };
-  }
-
-  if (d.has_transcript && (!R.doc || first)) {
-    try {
-      const doc = await api(`/api/lecture/${encodeURIComponent(R.id)}/transcript`);
-      buildIndex(doc); renderTranscript(doc);
-      $("durTime").textContent = fmt(doc.duration_ms / 1000);
-    } catch { /* still processing */ }
-  } else if (!d.has_transcript && !job) {
-    $("transcript").innerHTML =
-      `<p class="muted">No transcript yet. <button id="reproc" class="ghost">Process now</button></p>`;
-    const b = $("reproc");
-    if (b) b.onclick = async () => {
-      await jpost(`/api/lecture/${encodeURIComponent(R.id)}/process`);
-      refreshLecture(false);
-    };
-  }
+  await Promise.all([tDone, nDone, classRow, foldersP]);
 }
 
 /* ------------------------------------------------------------ folders */
-const L = { folders: [], lectures: [], sel: localStorage.getItem("lectern.folder") ?? "\u0000" };
+const L = { folders: [], lectures: [], status: null, appBytes: null, sel: localStorage.getItem("lectern.folder") ?? "\u0000" };
 // sel is "\u0000" for "All", "" for Unfiled, otherwise the folder name.
 const ALL = "\u0000";
 
-async function loadFolders() {
-  try { L.folders = (await api("/api/folders")).folders; } catch { L.folders = []; }
+function paintFolders() {
   const ul = $("folderList");
   ul.textContent = "";
   const rows = [{ key: ALL, label: "All lectures", icon: "\u25e6",
@@ -541,7 +715,8 @@ async function loadFolders() {
       localStorage.setItem("lectern.folder", r.key);
       for (const c of ul.children) c.classList.remove("sel");
       li.classList.add("sel");
-      renderLibrary();
+      setSidebar(false);
+      if ($("library").classList.contains("hidden")) showLibrary(); else renderLibrary();
     };
     if (r.key !== ALL && r.key !== "") {
       li.ondblclick = () => renameFolder(r.key);
@@ -575,8 +750,13 @@ function folderOptions(selected, { withNew = false } = {}) {
   return opts.join("");
 }
 
-async function refreshFolders() {
-  try { L.folders = (await api("/api/folders")).folders; } catch { /* keep what we have */ }
+let foldersInflight = null;
+function refreshFolders() {
+  // Callers that overlap share one request.
+  foldersInflight = foldersInflight || (async () => {
+    try { L.folders = (await api("/api/folders")).folders; } catch { /* keep what we have */ }
+  })().finally(() => { foldersInflight = null; });
+  return foldersInflight;
 }
 
 // "biology 102126" -> BIO, "hist101226" -> History, "chem092826" -> chem.
@@ -758,9 +938,29 @@ function recheckWhilePending(view, pending, fn) {
 }
 
 let libSig = "";
+let storageTimer = 0;
+function renderStorageLine() {
+  const st = L.status;
+  if (!st) return;
+  const used = L.lectures.reduce((a, x) => a + (x.bytes || 0), 0);
+  const size = used >= 1e9 ? `${(used / 1e9).toFixed(1)} GB`
+             : used >= 1e6 ? `${(used / 1e6).toFixed(used < 1e7 ? 1 : 0)} MB`
+             : `${Math.max(1, Math.round(used / 1e3))} KB`;
+  // /api/storage walks the whole data folder, so it is never on the critical
+  // path: the lecture-only figure shows first, the app total replaces it.
+  const appLine = L.appBytes != null ? `Inkhall uses ${bytesText(L.appBytes)}` : `${size} used`;
+  $("storageLine").textContent =
+    `${L.lectures.length} lecture${L.lectures.length === 1 ? "" : "s"} \u00b7 ${appLine}\n` +
+    `${(st.free_bytes / 1e9).toFixed(0)} GB free on this Mac`;
+}
+
 async function loadLibrary() {
-  try { L.lectures = (await api("/api/lectures")).lectures; } catch { return; }
-  await loadFolders();
+  const [lr, fr, sr] = await Promise.allSettled(
+    [api("/api/lectures"), api("/api/folders"), api("/api/status")]);
+  if (lr.status !== "fulfilled") return;
+  L.lectures = lr.value.lectures;
+  L.folders = fr.status === "fulfilled" ? fr.value.folders : [];
+  paintFolders();
   // Re-rendering replaces every card, which would close a Move or ⋯ menu the
   // user has open; skip it then (the next re-check catches up), and skip it
   // when nothing changed.
@@ -770,20 +970,30 @@ async function loadLibrary() {
     !$("library").classList.contains("hidden")
       && (menuOpen || L.lectures.some((l) => l.pending_folder != null)),
     loadLibrary);
-  try {
-    const s = await api("/api/status");
-    const used = L.lectures.reduce((a, x) => a + (x.bytes || 0), 0);
-    const size = used >= 1e9 ? `${(used / 1e9).toFixed(1)} GB`
-               : used >= 1e6 ? `${(used / 1e6).toFixed(used < 1e7 ? 1 : 0)} MB`
-               : `${Math.max(1, Math.round(used / 1e3))} KB`;
-    let appLine = `${size} used`;
-    try {
-      appLine = `Lectern uses ${bytesText((await api("/api/storage")).total_bytes)}`;
-    } catch { /* keep the lecture-only figure */ }
-    $("storageLine").textContent =
-      `${L.lectures.length} lecture${L.lectures.length === 1 ? "" : "s"} \u00b7 ${appLine}\n` +
-      `${(s.free_bytes / 1e9).toFixed(0)} GB free on this Mac`;
-  } catch { /* non-critical */ }
+  if (sr.status === "fulfilled") L.status = sr.value;   // else non-critical: keep the old line
+  renderStorageLine(); renderStorageBar();
+  if (!storageTimer) {
+    storageTimer = setTimeout(async () => {
+      try { const sg = await api("/api/storage"); L.appBytes = sg.total_bytes; L.storageParts = sg.parts; renderStorageLine(); renderStorageBar(); }
+      catch { /* keep the lecture-only figure */ }
+    }, 2000);
+  }
+}
+
+const STATE_LABEL = { importing: "Importing", concatenating: "Preparing", transcribing: "Transcribing",
+  noting: "Writing notes", archiving: "Saving" };
+
+// Storage bar under the list: only parts that have bytes; shares are of the shown parts.
+function renderStorageBar() {
+  const host = $("storageBar");
+  const parts = (L.storageParts || []).filter((p) => ["lectures", "speech", "notes"].includes(p.key) && p.bytes > 0);
+  const total = parts.reduce((a, p) => a + p.bytes, 0);
+  host.classList.toggle("hidden", !total);
+  if (!total) return;
+  host.innerHTML = `<div class="sb-track" role="img" aria-label="${parts.map((p) => `${p.label} ${bytesText(p.bytes)}`).join(", ")}">${
+    parts.map((p) => `<i class="sb-${p.key}" style="flex:${p.bytes}"></i>`).join("")}</div>
+    <ul class="sb-legend">${parts.map((p) =>
+      `<li><i class="sb-${p.key}"></i>${esc(p.label)} <span class="t">${bytesText(p.bytes)}</span></li>`).join("")}</ul>`;
 }
 
 function renderLibrary() {
@@ -803,26 +1013,32 @@ function renderLibrary() {
     $("libEmpty").querySelector("p").innerHTML =
       "Hit <b>Record a lecture</b> when class starts. Everything stays on this Mac.";
   }
+  const secs = list.reduce((a, l) => a + (l.duration_ms || 0) / 1000, 0);
+  $("libTitle").textContent = L.sel === ALL ? "All lectures" : (L.sel || "Unfiled");
+  $("libSub").textContent = list.length
+    ? `${list.length} lecture${list.length === 1 ? "" : "s"}${secs >= 60 ? ` \u00b7 ${hoursText(secs)}` : ""}`
+    : "";
   for (const l of list) {
     const li = document.createElement("li");
     li.className = "card";
+    li.tabIndex = 0;
     const busy = ["importing", "concatenating", "transcribing", "noting", "archiving"].includes(l.state);
     li.innerHTML = `
-      <div style="min-width:0">
+      <div class="c-main">
         <div class="t1">${esc(l.title)}${
-          busy ? '<span class="badge work">processing</span>' : ""}${
-          l.state === "paused" ? `<span class="badge warn"${l.pause_reason ? ` title="${esc(l.pause_reason)}"` : ""}>paused${
-            l.pause_reason === "lid closed" ? " \u00b7 lid closed" : ""}</span>` : ""}${
-          l.recovered ? '<span class="badge warn">recovered</span>' : ""}${
-          l.state === "recording" ? '<span class="badge work">recording</span>' : ""}</div>
-        <div class="t2">${esc(l.course ? l.course + " \u00b7 " : "")}${
-          l.created_utc ? new Date(l.created_utc).toLocaleString() : ""}
+
+          l.state === "paused" ? `<span class="badge warn"${l.pause_reason ? ` title="${esc(l.pause_reason)}"` : ""}>Paused${
+            l.pause_reason === "lid closed" ? ", lid closed" : ""}</span>` : ""}${
+          l.recovered ? '<span class="badge warn">Recovered</span>' : ""}${
+          l.state === "recording" ? '<span class="badge rec">Recording</span>' : ""}</div>
+        <div class="t2">${l.created_utc ? esc(niceDate(l.created_utc)) : ""}
           <button class="chip${l.pending_folder != null ? " pending" : ""}" data-move title="Move to another class">${
-            esc(effFolder(l) || "Unfiled")}${l.pending_folder != null ? " (moving\u2026)" : ""} \u25be</button></div>
+            esc(effFolder(l) || "Unfiled")}${l.pending_folder != null ? " (moving\u2026)" : ""}</button></div>
       </div>
-      <div class="right">${l.duration_ms ? fmt(l.duration_ms / 1000) + "<br>" : ""}${
-        l.words ? l.words.toLocaleString() + " words" : ""}</div>
-      <button class="more" data-more title="More">\u22ef</button>`;
+      <div class="c-len">${l.duration_ms ? fmt(l.duration_ms / 1000) : '<span class="muted">\u2014</span>'}</div>
+      <div class="c-words${busy ? " work" : ""}"${l.words ? ` title="${l.words.toLocaleString()} words"` : ""}>${STATE_LABEL[l.state] || (l.has_notes ? "Notes ready" : l.has_transcript ? "Transcript ready" : "")}</div>
+      <button class="more" data-more title="More" aria-label="More actions">\u22ef</button>`;
+    li.onkeydown = (e) => { if (e.key === "Enter" && e.target === li) openLecture(l.id); };
     li.onclick = (e) => {
       if (e.target.closest("[data-move],[data-more],.card-menu,.move-menu")) return;
       openLecture(l.id);
@@ -871,10 +1087,18 @@ function openCardMenu(li, l) {
   };
   setTimeout(() => document.addEventListener("click", close), 0);
 }
+const hoursText = (s) => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`; };
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 $("backBtn").onclick = showLibrary;
+function setSidebar(open) {
+  document.body.classList.toggle("side-open", open);
+  $("menuBtn").setAttribute("aria-expanded", String(open));
+}
+$("menuBtn").onclick = () => setSidebar(!document.body.classList.contains("side-open"));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSidebar(false); });
 
 /* ---------------------------------------------------------- recording */
 let folderTouched = false;
@@ -904,6 +1128,25 @@ $("fTitle").addEventListener("input", () => {
   const want = guessFolder($("fTitle").value) ?? folderDefault;
   if ($("fFolder").value !== want) { $("fFolder").value = want; syncFolderUi(); }
 });
+
+/* ------------------------------------------------- what's new */
+// Shown once after an update. The notes are our own bundled HTML, parsed (not
+// run) and moved into the dialog; closing it, however it closes, marks them seen.
+async function maybeShowWhatsNew() {
+  try {
+    const w = await api("/api/whatsnew");
+    if (!w.show) return;
+    const res = await fetch(`/web/whatsnew/${encodeURIComponent(w.version)}.html`, { cache: "no-cache" });
+    if (!res.ok) return;
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const dlg = $("whatsNewDlg");
+    $("wnBody").replaceChildren(...document.adoptNode(doc.body).childNodes);
+    const h = $("wnBody").querySelector("h3");
+    if (h) h.id = "wnTitle";
+    dlg.addEventListener("close", () => { jpost("/api/whatsnew/seen").catch(() => {}); }, { once: true });
+    dlg.showModal();
+  } catch { /* notes are a courtesy; never block the app */ }
+}
 
 /* ------------------------------------------------- first-run notice */
 // The recording-law notice is shown once (per notice version) before the
@@ -985,7 +1228,7 @@ function renderMd(md) {
 
 async function showLegal(doc) {
   const titles = { terms: "Terms & recording notice", privacy: "Privacy",
-                   notices: "Third-party licences", license: "Lectern licence",
+                   notices: "Third-party licences", license: "Inkhall licence",
                    texts: "Full licence texts" };
   try {
     const r = await fetch(`/api/legal/${doc}`);
@@ -1050,6 +1293,7 @@ $("newForm").addEventListener("submit", async (e) => {
     await jpost("/api/record/start", { title, course: "", folder });
     try { localStorage.setItem("lectern.lastFolder", folder); } catch { /* private mode */ }
     toast("Recording. You can close this tab — it keeps going.", 5200);
+    showRecording();
     poll();
   } catch (err) {
     toast(err.message || "Could not start recording.", 6000);
@@ -1061,8 +1305,8 @@ $("stopBtn").onclick = async () => {
   try {
     const r = await jpost("/api/record/stop");
     toast("Recording saved. Transcribing now…", 4200);
-    await loadLibrary();
     openLecture(r.lecture_id);
+    loadLibrary();                      // in the background; the lecture opens now
   } catch (e) { toast(e.message || "Stop failed."); }
   finally { $("stopBtn").disabled = false; }
 };
@@ -1126,7 +1370,7 @@ async function commitRename() {
   inp.classList.add("hidden"); h.classList.remove("hidden");
   if (!title || title === h.textContent) return;
   const prev = h.textContent;
-  h.textContent = title;
+  h.textContent = title; $("crumbTitle").textContent = title;
   try {
     await api(`/api/lecture/${encodeURIComponent(R.id)}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
@@ -1135,7 +1379,7 @@ async function commitRename() {
     toast("Renamed.");
     loadLibrary();
   } catch (e) {
-    h.textContent = prev;
+    h.textContent = prev; $("crumbTitle").textContent = prev;
     toast(e.message || "Could not rename.");
   }
 }
@@ -1210,31 +1454,171 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest(".dl-menu")) $("dlList").classList.add("hidden");
 });
 
+
+/* ------------------------------------------------------ recording view */
+// Timer, waveform and buttons come from /api/status (polled twice a second
+// while recording). The text is the live draft (the same file the lecture page
+// shows), re-read every few seconds: it only grows when a 60 s segment is
+// finished, so nothing here is ever made up. status.live says if it is on.
+const RV = { open: false, id: null, paused: false, N: 56, bars: [], doc: null, key: "", textT: 0, live: null };
+const hms = (s) => { s = Math.floor(s || 0); const p2 = (n) => String(n).padStart(2, "0");
+  return `${p2(Math.floor(s / 3600))}:${p2(Math.floor(s % 3600 / 60))}:${p2(s % 60)}`; };
+
+function buildWave() {
+  const w = $("rvWave");
+  if (w.childElementCount === RV.N) return;
+  w.replaceChildren(...Array.from({ length: RV.N }, () => document.createElement("i")));
+}
+function paintWave() {
+  const els = $("rvWave").children, n = RV.bars.length;
+  for (let i = 0; i < RV.N; i++) {
+    const v = RV.bars[i - (RV.N - n)];          // newest bar at the right edge
+    const el = els[i];
+    el.className = v === undefined ? "idle" : (i < RV.N * 0.12 ? "old" : "");
+    el.style.transform = `scaleY(${v === undefined ? 0.08 : Math.max(0.08, v)})`;
+  }
+}
+
+function showRecording() {
+  if (RV.open) return;
+  RV.open = true; RV.since = Date.now(); RV.id = null; RV.paused = false; RV.bars = []; RV.doc = null; RV.key = "";
+  for (const id of ["library", "reader", "player"]) $(id).classList.add("hidden");
+  $("recording").classList.remove("hidden");
+  $("backBtn").classList.remove("hidden");
+  $("appTitle").textContent = "Inkhall";
+  $("crumb").classList.remove("hidden"); $("deviceTag").classList.remove("hidden");
+  $("crumbTitle").textContent = "New recording";
+  R.id = null; R.doc = null;
+  location.hash = "#/rec";
+  buildWave(); paintWave(); paintRecLine(); paintRecText();
+  $("recPill").classList.add("hidden");
+}
+function leaveRecording() {
+  if (!RV.open) return;
+  RV.open = false; clearTimeout(RV.textT);
+  $("recording").classList.add("hidden");
+  if (recActive) $("recPill").classList.remove("hidden");
+}
+
+function paintRecLine() {
+  const l = RV.live;
+  $("rvLine").textContent = RV.paused
+    ? "Paused. The microphone is off and nothing has been lost."
+    : !l ? "Recording."
+    : l.on ? "Transcribing as you record. The full transcript is made when you stop."
+    : l.off && l.off !== "off" ? "Live text switched itself off so recording stays smooth. The full transcript is made when you stop."
+    : "Live text is off on this Mac. The full transcript is made when you stop.";
+}
+
+function paintRecText() {
+  const host = $("rvText"), d = RV.doc, l = RV.live;
+  const sents = d && d.sents ? d.sents.slice(-6) : [];
+  const key = sents.length + ":" + (d ? d.words.w.length : 0) + ":" + (l ? l.on : "");
+  if (key === RV.key) return;
+  RV.key = key;
+  host.textContent = "";
+  if (!sents.length) {
+    const p = document.createElement("p"); p.className = "rv-note";
+    p.textContent = l && !l.on ? "Live text is off." : "Text appears here after the first minute of speech has been transcribed.";
+    host.appendChild(p); return;
+  }
+  sents.forEach((s, i) => {
+    const p = document.createElement("p");
+    const t = d.words.w.slice(s.w0, s.w0 + s.wn).join(" ");
+    if (i === sents.length - 1) { const m = document.createElement("mark"); m.textContent = t; p.appendChild(m); }
+    else p.textContent = t;
+    host.appendChild(p);
+  });
+}
+
+async function refreshRecText() {
+  clearTimeout(RV.textT);
+  if (!RV.open) return;
+  const id = RV.id, l = RV.live;
+  if (id && l && (l.on || l.segments > 0)) {
+    try {
+      const doc = await api(`/api/lecture/${encodeURIComponent(id)}/transcript`);
+      if (RV.open && RV.id === id && doc && doc.words) { RV.doc = doc; paintRecText(); }
+    } catch { /* 404 = no segment finished yet */ }
+  } else paintRecText();
+  if (RV.open) RV.textT = setTimeout(refreshRecText, DRAFT_POLL_MS);
+}
+
+// Called from poll() with every status.
+function updateRecView(s) {
+  if (!RV.open) return;
+  if (s.recording) {
+    const first = RV.id !== s.lecture_id;
+    RV.id = s.lecture_id; RV.paused = false; RV.live = s.live || null;
+    $("rvClock").textContent = hms(s.elapsed_s);
+    RV.bars.push(Math.min(1, (s.level ?? 0) * 1.6));
+    if (RV.bars.length > RV.N) RV.bars.shift();
+    paintWave();
+    $("appTitle").textContent = (L.lectures.find((x) => x.id === s.lecture_id) || {}).folder || "Inkhall";
+    $("crumbTitle").textContent = s.title || "New recording";
+    $("rvHead").textContent = "Recording lecture";
+    $("rvPause").lastElementChild.textContent = "Pause";
+    if (first) refreshRecText();
+  } else if (!RV.id) {
+    if (Date.now() - RV.since > 3000) showLibrary();     // opened from a stale #/rec link
+  } else {
+    RV.paused = true;
+    $("rvHead").textContent = "Recording paused";
+    $("rvPause").lastElementChild.textContent = "Continue";
+    RV.bars = []; paintWave();
+  }
+  paintRecLine();
+}
+
+$("recOpen").onclick = showRecording;
+$("rvPause").onclick = async () => {
+  const b = $("rvPause"); b.disabled = true;
+  try {
+    if (RV.paused) { await jpost("/api/record/resume", { lecture_id: RV.id }); poll(); }
+    else { await jpost("/api/record/pause"); RV.paused = true; poll(); }
+  } catch (e) { toast(e.message || "Could not change the recording.", 6000); }
+  finally { b.disabled = false; }
+};
+$("rvStop").onclick = async () => {
+  const b = $("rvStop"); b.disabled = true;
+  try {
+    const id = RV.id;
+    const r = RV.paused ? (await jpost(`/api/lecture/${encodeURIComponent(id)}/process`), { lecture_id: id })
+                        : await jpost("/api/record/stop");
+    toast("Recording saved. Transcribing now…", 4200);
+    openLecture(r.lecture_id); loadLibrary();
+  } catch (e) { toast(e.message || "Stop failed."); }
+  finally { b.disabled = false; }
+};
+
 let recWasActive = false, recActive = false, recLectureId = null;
 let lastStopSeen = null;
-let bannerShown = false, bannerRec = null;   // first-run "download a model" banner
+let bannerShown = "";   // "" | "first" (the speech model is not downloaded yet)
 async function poll() {
   let s;
   try { s = await api("/api/status"); } catch { return setTimeout(poll, 3000); }
-  if (s.needs_model !== bannerShown) {
-    bannerShown = s.needs_model;
-    $("modelBanner").classList.toggle("hidden", !s.needs_model);
-    if (s.needs_model) fillModelBanner();
+  const want = s.needs_model ? "first" : "";
+  if (want !== bannerShown) {
+    bannerShown = want;
+    $("modelBanner").classList.toggle("hidden", !want);
+    if (want) fillModelBanner();
   }
   const pill = $("recPill");
   recActive = !!s.recording;
   recLectureId = s.lecture_id || null;
   if (s.recording) {
     recWasActive = true;
-    pill.classList.remove("hidden");
+    pill.classList.toggle("hidden", RV.open);
     $("newBtn").classList.add("hidden");
     $("recTime").textContent = clock(s.elapsed_s);
     $("meterFill").style.width = `${Math.round(Math.min(1, (s.level ?? 0) * 1.6) * 100)}%`;
     if (s.stalled) toast("The microphone stopped sending audio.", 5000);
+    updateRecView(s);
     setTimeout(poll, 500);
   } else {
     pill.classList.add("hidden");
     $("newBtn").classList.remove("hidden");
+    updateRecView(s);
     const ls = s.last_stop;
     if (ls && ls.paused && ls.at !== lastStopSeen && recWasActive) {
       const why = ls.reason === "lid closed" ? "the laptop lid was closed"
@@ -1255,8 +1639,11 @@ const OPEN_SETTINGS = location.hash === "#settings";   // the menu bar's "Change
 requireNotice();                         // first launch: show the notice right away
 (function start() {
   const m = location.hash.match(/^#\/l\/(.+)$/);
-  if (m) openLecture(decodeURIComponent(m[1])); else showLibrary();
+  if (m) { openLecture(decodeURIComponent(m[1])); loadLibrary(); }
+  else if (location.hash === "#/rec") { showRecording(); loadLibrary(); }
+  else showLibrary();
   poll();
+  maybeShowWhatsNew();
 })();
 
 /* ---------------------------------------------------------- settings */
@@ -1276,7 +1663,12 @@ async function loadSettings() {
   const hw = s.hardware;
   const accel = { metal: "Apple GPU", cuda: "NVIDIA GPU", cpu: "no GPU" }[hw.accelerator] || hw.accelerator;
   $("setHw").textContent = `This computer: ${s.device_label}, ${hw.cpu_cores} cores, ${accel}.`;
-  $("setRec").textContent = `Recommended: ${s.recommended_label}. ${s.recommended_why}`;
+  $("setRec").textContent = s.recommended_why;
+  const warm = (s.warmup || {}).state;
+  $("setWarm").classList.toggle("hidden", warm !== "warming" && warm !== "waiting");
+  $("setWarm").textContent = warm === "warming"
+    ? "Preparing the speech engine for this computer. This happens once, so the first lecture is not slowed down."
+    : "The speech engine will be prepared for this computer once it is not recording or transcribing.";
 
   const ul = $("modelList"); ul.replaceChildren();
   const busy = !!(s.download && s.download.running);
@@ -1284,26 +1676,23 @@ async function loadSettings() {
     const li = el("li", m.id === s.active.id ? "sel" : "");
     const main = el("div", "m-main");
     const name = el("div", "m-name", m.label);
-    if (m.recommended) name.append(el("span", "tag", "recommended"));
     if (m.id === s.active.id) name.append(el("span", "tag", "in use"));
-    if (!m.fits) name.append(el("span", "tag", "may be too heavy here"));
     const eta = m.min_per_hour ? ` About ${m.min_per_hour} min per hour of lecture here.` : "";
     main.append(name, el("div", "m-note", `${m.note} ${mbText(m.size_mb)} download.${eta}`));
     li.append(main);
     const btn = el("button", m.installed ? "" : "primary");
-    if (m.installed) {
-      btn.textContent = m.id === s.active.id ? "Selected" : "Use this";
-      btn.disabled = m.id === s.active.id;
-      btn.onclick = async () => {
-        try { await jpost("/api/models/select", { id: m.id }); toast("Speech model changed."); }
-        catch (e) { toast(e.message); }
-        loadSettings();
-      };
+    if (m.needs_macos) {
+      btn.textContent = `Needs macOS ${m.needs_macos}`;
+      btn.disabled = true;
+      li.classList.add("unavailable");
+    } else if (m.installed) {
+      btn.textContent = "Ready";
+      btn.disabled = true;
     } else {
       btn.textContent = `Download ${mbText(m.size_mb)}`;
       btn.disabled = busy;
       btn.onclick = async () => {
-        try { await jpost("/api/models/download", { id: m.id }); } catch (e) { toast(e.message); }
+        try { await jpost("/api/models/download", {}); } catch (e) { toast(e.message); }
         loadSettings();
       };
     }
@@ -1321,10 +1710,56 @@ async function loadSettings() {
     $("dlFill").style.width = pct + "%";
   }
   clearTimeout(dlTimer);
-  if (busy && $("settingsDlg").open) dlTimer = setTimeout(loadSettings, 800);
+  if ((busy || warm === "warming") && $("settingsDlg").open) dlTimer = setTimeout(loadSettings, 800);
 }
 
-$("settingsBtn").onclick = () => { $("settingsDlg").showModal(); loadSettings(); loadShortcut(); loadStorage(); };
+// Donate: shown only inside the Mac app (its window identifies itself in the
+// user agent).
+const DONATE_URL = "https://ko-fi.com/lqoro";
+if (/LecternMac\//.test(navigator.userAgent)) {
+  $("donateLink").href = DONATE_URL;
+  $("donateSec").classList.remove("hidden");
+  $("scHelper").classList.add("hidden");  // the Mac app has the shortcut built in
+}
+
+// Updates: the Mac app (Sparkle) answers through a native bridge; anywhere else
+// the section stays hidden.
+const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.lectern;
+async function native(msg) {
+  try { return await bridge.postMessage(msg); } catch { return null; }
+}
+function showUpdates(s) {
+  if (!s || !s.available) return;
+  $("updatesSec").classList.remove("hidden");
+  $("updAuto").checked = !!s.auto;
+  $("updLast").textContent = s.last
+    ? `Last checked ${new Date(s.last).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`
+    : "Not checked yet";
+}
+async function loadUpdates() {
+  if (bridge) showUpdates(await native({ cmd: "updates" }));
+}
+$("updAuto").onchange = async (e) => showUpdates(await native({ cmd: "auto", on: e.target.checked }));
+$("updNow").onclick = async () => { await native({ cmd: "check" }); setTimeout(loadUpdates, 4000); };
+
+$("settingsBtn").onclick = () => { $("settingsDlg").showModal(); loadSettings(); loadShortcut(); loadLive(); loadStorage(); loadUpdates(); };
+
+/* ----------------------------------------------- transcribe while recording */
+function showLive(s) {
+  $("liveEnabled").checked = !!s.enabled;
+  $("liveHint").textContent = s.default
+    ? "On by default on this computer."
+    : "Off by default on this computer (less than 12 GB of memory), so recording and transcribing never compete for it.";
+}
+async function loadLive() {
+  try { showLive(await api("/api/settings/live")); } catch { /* leave the checkbox as it is */ }
+}
+$("liveEnabled").onchange = async (e) => {
+  try {
+    showLive(await jpost("/api/settings/live", { enabled: e.target.checked }));
+    toast(e.target.checked ? "Transcribe while recording: on (from the next recording)." : "Transcribe while recording: off.");
+  } catch (err) { toast(err.message || "Could not save the setting."); loadLive(); }
+};
 
 /* ------------------------------------------------------------ storage */
 
@@ -1333,14 +1768,15 @@ async function loadStorage() {
   let r;
   try { r = await api("/api/storage"); }
   catch { box.replaceChildren(el("p", "hint", "Could not measure storage.")); return; }
+  L.appBytes = r.total_bytes; renderStorageLine();
   const disk = r.disk, pct = (b) => (100 * b / disk.total);
   const head = el("div", "st-head");
   head.append(el("b", "", `${bytesText(r.total_bytes)}`),
-              el("span", "", `used by Lectern \u00b7 ${bytesText(disk.free)} free of ${bytesText(disk.total)}`));
-  // Whole-disk bar: Lectern's parts in colour, everything else grey, free empty.
+              el("span", "", `used by Inkhall \u00b7 ${bytesText(disk.free)} free of ${bytesText(disk.total)}`));
+  // Whole-disk bar: Inkhall's parts in colour, everything else grey, free empty.
   const bar = el("div", "st-bar");
   bar.setAttribute("role", "img");
-  bar.setAttribute("aria-label", `Lectern uses ${bytesText(r.total_bytes)}; ` +
+  bar.setAttribute("aria-label", `Inkhall uses ${bytesText(r.total_bytes)}; ` +
     `${bytesText(disk.free)} of ${bytesText(disk.total)} free on this disk`);
   for (const p of r.parts) {
     if (!p.bytes) continue;
@@ -1427,30 +1863,22 @@ document.addEventListener("keydown", (e) => {
 async function fillModelBanner() {
   try {
     const sys = await api("/api/system");
-    bannerRec = sys.recommended;
-    const dev = sys.hardware.device || {}, ram = sys.hardware.ram_total_mb;
-    const specs = [dev.chip, ram && `${Math.round(ram / 1024)} GB`].filter(Boolean).join(", ");
-    const what = dev.name ? `this ${dev.name}${specs ? ` (${specs})` : ""}` : "this computer";
-    const label = sys.recommended_label.replace(/\s*\(default\)$/, "");
     $("modelBannerText").textContent =
-      `Before your first lecture, download a speech model. Recommended for ${what}: ` +
-      `${label}, ${mbText(sys.recommended_size_mb)}.`;
-    $("modelBannerGo").textContent = `Download ${label}`;
+      `Before your first lecture, download Inkhall's speech model (${mbText(sys.recommended_size_mb)}, one time). ` +
+      `It turns the audio into text on this computer.`;
     $("modelBannerGo").classList.remove("hidden");
   } catch { /* keep the generic text */ }
 }
 $("modelBannerGo").onclick = async () => {
-  if (!bannerRec) return;
-  try { await jpost("/api/models/download", { id: bannerRec }); } catch (e) { return toast(e.message); }
+  try { await jpost("/api/models/download", {}); } catch (e) { return toast(e.message); }
   $("settingsBtn").click();                       // shows the download progress
 };
-$("modelBannerBtn").onclick = () => $("settingsBtn").click();
 $("settingsDlg").addEventListener("close", () => clearTimeout(dlTimer));
 $("dlCancel").onclick = async () => { await jpost("/api/models/download/cancel"); setTimeout(loadSettings, 500); };
 
 // Plain link-outs; they open in the browser and send nothing by themselves.
 // An empty URL hides its link (e.g. donations until the page exists).
-const REPO = "https://github.com/lqoro/Lectern";
+const REPO = "https://github.com/lqoro/Inkhall";
 const HELP_LINKS = [
   ["Report a bug", `${REPO}/issues/new?template=bug.yml`],
   ["Request a feature", `${REPO}/issues/new?template=feature.yml`],
@@ -1546,7 +1974,7 @@ function uploadOne(file, title, folder, onPct) {
       if (x.status >= 200 && x.status < 300) resolve(body);
       else reject(new Error(body.error || `upload failed (${x.status})`));
     };
-    x.onerror = () => reject(new Error("upload failed — is Lectern still running?"));
+    x.onerror = () => reject(new Error("upload failed — is Inkhall still running?"));
     x.send(file);
   });
 }
