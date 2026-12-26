@@ -1,12 +1,10 @@
 """Class moves and the lid/sleep pause, without a microphone.
 Run:  python -m unittest discover -s tests -v"""
-import json, os, shutil, sys, tempfile, unittest
+import json, os, sys, unittest
 from unittest import mock
 
-_TMP = tempfile.mkdtemp(prefix="lectern-test-")
-os.environ["LECTERN_ROOT"] = os.path.join(_TMP, "Lectures")
-os.environ["LECTERN_SUPPORT"] = os.path.join(_TMP, "support")
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _testenv  # noqa: E402,F401
 
 from lectern import config, recorder, recovery, server, storage   # noqa: E402
 from lectern.storage import Lecture                                 # noqa: E402
@@ -74,7 +72,9 @@ class Supervise(unittest.TestCase):
         self.assertTrue(rec.status()["last_stop"]["paused"])
 
     def test_lid_poll_pauses_builtin_mic(self):
-        with mock.patch.object(recorder.pc, "IS_MAC", True):
+        # A Mac for the lid check only: F_FULLFSYNC does not exist on the other systems.
+        with mock.patch.object(recorder.pc, "IS_MAC", True), \
+             mock.patch.object(recorder.pc, "fsync_fd", os.fsync):
             m, _, _ = self.run_supervised("MacBook Air Microphone", FakeProc(), lid=True)
         self.assertEqual(m["pause_reason"], recorder.REASON_LID)
 
@@ -263,10 +263,6 @@ class Moves(unittest.TestCase):
         with mock.patch.object(server.PIPELINE, "is_running", lambda i: i == lec.id):
             r = self.c.post("/api/record/resume", json={"lecture_id": lec.id})
         self.assertEqual(r.status_code, 409)
-
-
-def tearDownModule():
-    shutil.rmtree(_TMP, ignore_errors=True)
 
 
 if __name__ == "__main__":

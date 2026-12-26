@@ -3,7 +3,8 @@ No network, microphone, whisper needed.   Run: python -m unittest discover -s te
 import dataclasses, hashlib, http.server, importlib, os, shutil, sys, tempfile, threading, time, unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _testenv  # noqa: E402,F401
 
 
 def fresh_modules(tmp, **env):

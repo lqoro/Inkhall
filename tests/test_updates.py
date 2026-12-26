@@ -8,7 +8,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+import _testenv  # noqa: E402,F401
 sys.path.insert(0, str(ROOT / "packaging" / "macos"))
 import build_app  # noqa: E402
 import make_appcast  # noqa: E402
@@ -57,12 +58,12 @@ class Feed(unittest.TestCase):
 
 class SettingsPage(unittest.TestCase):
     def test_updates_are_hidden_until_the_app_answers(self):
-        html = (ROOT / "web" / "index.html").read_text()
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="updatesSec"', html)
         self.assertRegex(html, r'<section class="set-sec hidden" id="updatesSec">')
 
     def test_the_page_only_calls_a_bridge_that_exists(self):
-        js = (ROOT / "web" / "app.js").read_text()
+        js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("window.webkit.messageHandlers.lectern", js)
         self.assertIn("if (bridge)", js)
 

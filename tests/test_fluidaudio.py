@@ -1,11 +1,11 @@
 """Parakeet-on-CoreML path: FluidAudio JSON -> whisper shape, and a CoreML model folder counts as installed.
 No FluidAudio binary or model needed.   Run: python -m unittest discover -s tests"""
-import hashlib, dataclasses, http.server, io, json, os, stat, sys, tempfile, threading, time, unittest, zipfile
+import hashlib, dataclasses, http.server, io, json, os, sys, tempfile, threading, time, unittest, zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from test_models_hw import fresh_modules, fake_model
+from _testenv import fake_program  # noqa: E402
+from test_models_hw import fresh_modules, fake_model  # noqa: E402
 
 
 class FluidAudio(unittest.TestCase):
@@ -43,21 +43,17 @@ class FluidAudio(unittest.TestCase):
             self.assertEqual(models.installed_path(m), d)
 
 
-FAKE_CLI = """#!/bin/sh
 # stands in for fluidaudiocli: records its arguments, writes the --output-json file
-out=""; prev=""
-for a in "$@"; do [ "$prev" = "--output-json" ] && out="$a"; prev="$a"; done
-echo "$@" > "$FAKE_ARGS"
-[ -n "$FAKE_FAIL" ] && { echo "ANE busy" >&2; exit 3; }
-echo '{"wordTimings":[{"word":"Hello","startTime":0.5,"endTime":0.9,"confidence":0.9}]}' > "$out"
+FAKE_CLI = """
+import json, os, sys
+with open(os.environ["FAKE_ARGS"], "w", encoding="utf-8") as f:
+    json.dump(sys.argv[1:], f)
+if os.environ.get("FAKE_FAIL"):
+    print("ANE busy", file=sys.stderr)
+    sys.exit(3)
+with open(sys.argv[sys.argv.index("--output-json") + 1], "w") as f:
+    json.dump({"wordTimings": [{"word": "Hello", "startTime": 0.5, "endTime": 0.9, "confidence": 0.9}]}, f)
 """
-
-
-def fake_cli(tmp):
-    p = Path(tmp) / "fluidaudiocli"
-    p.write_text(FAKE_CLI)
-    p.chmod(p.stat().st_mode | stat.S_IXUSR)
-    return p
 
 
 class RunsParakeet(unittest.TestCase):
@@ -65,7 +61,7 @@ class RunsParakeet(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, self.tmp, True)
         self.models = fresh_modules(self.tmp, LECTERN_MODEL_DIR=str(Path(self.tmp) / "models"),
-                                    LECTERN_FLUIDAUDIO=str(fake_cli(self.tmp)),
+                                    LECTERN_FLUIDAUDIO=str(fake_program(Path(self.tmp) / "fluidaudiocli", FAKE_CLI)),
                                     FAKE_ARGS=str(Path(self.tmp) / "args.txt"))
         self.models.LEGACY_DIR = self.models.BENCH_DIR = Path(self.tmp) / "none"
         os.environ.pop("FAKE_FAIL", None)
@@ -78,7 +74,7 @@ class RunsParakeet(unittest.TestCase):
 
     def test_builds_the_command_and_cleans_up(self):
         out = self.transcribe.run_whisper(self.wav, Path(self.tmp) / "w.raw")
-        args = (Path(self.tmp) / "args.txt").read_text().split()
+        args = json.loads((Path(self.tmp) / "args.txt").read_text(encoding="utf-8"))
         self.assertEqual(args[0], "transcribe")
         self.assertIn("--local-model-dir", args)
         self.assertIn(str(self.pk), args)
@@ -90,7 +86,7 @@ class RunsParakeet(unittest.TestCase):
         os.environ["FAKE_FAIL"] = "1"
         with self.assertRaises(self.transcribe.TranscriptionError) as cm:
             self.transcribe.run_whisper(self.wav, Path(self.tmp) / "w.raw")
-        self.assertIn("fluidaudiocli exited 3", str(cm.exception))
+        self.assertRegex(str(cm.exception), r"fluidaudiocli(\.cmd)? exited 3")
         self.assertIn("ANE busy", str(cm.exception))
 
 
@@ -101,7 +97,7 @@ class RunsParakeet(unittest.TestCase):
         msg = str(cm.exception)
         self.assertTrue(msg.startswith("The speech model could not transcribe"), msg)
         self.assertNotIn("Whisper", msg)
-        self.assertIn("fluidaudiocli exited 3", msg)                # the cause is kept for the log
+        self.assertRegex(msg, r"fluidaudiocli(\.cmd)? exited 3")     # the cause is kept for the log
 
     def test_missing_engine_is_actionable(self):
         self.transcribe.config.FLUIDAUDIO_CLI = str(Path(self.tmp) / "gone" / "fluidaudiocli")

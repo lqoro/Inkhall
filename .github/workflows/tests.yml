@@ -12,8 +12,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: PortAudio (Linux)
+      # Without ffmpeg the seven import tests skip themselves.
+      - name: PortAudio and ffmpeg (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2 ffmpeg
+      - name: ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
+      - name: No test touched the real library
+        run: python -c "import sys; from lectern import config as c; sys.exit(any(p.exists() and print('written by a test', p) is None for p in (c.LECTURES_ROOT, c.SUPPORT_DIR)))"

@@ -5,7 +5,8 @@ import importlib, json, os, shutil, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _testenv  # noqa: E402,F401
 
 
 def fresh(tmp):

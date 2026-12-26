@@ -3,7 +3,8 @@ Run: python -m unittest discover -s tests"""
 import importlib, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _testenv  # noqa: E402,F401
 
 
 class WhatsNew(unittest.TestCase):

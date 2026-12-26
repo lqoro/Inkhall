@@ -4,7 +4,8 @@ Run: python -m unittest discover -s tests"""
 import importlib, io, json, os, shutil, subprocess, sys, tempfile, unittest, wave
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _testenv  # noqa: E402,F401
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 HAVE_FFMPEG = Path(FFMPEG).exists() or bool(shutil.which("ffmpeg"))
 

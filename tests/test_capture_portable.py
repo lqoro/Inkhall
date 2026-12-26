@@ -1,6 +1,9 @@
 """Tests for the portable recorder, using its built-in synthetic source so no
 microphone is needed.   Run:  python -m unittest discover -s tests -v"""
 import glob, os, signal, subprocess, sys, tempfile, time, unittest, wave
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _testenv  # noqa: E402,F401
 try:
     import numpy as np
 except ImportError:          # the portable recorder needs numpy; Mac-only installs don't
@@ -53,19 +56,28 @@ class Stopping(unittest.TestCase):
                                  "--synthetic-rate", "16000", "--out", d + "/seg-%06d.wav", *extra],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
+    def wait_for_audio(self, p, d, seconds=1.1, timeout=30):
+        """Until that much sound is on disk. A fixed sleep is not enough: a busy
+        machine starts the helper and paces the test tone much more slowly."""
+        f, end = d + "/seg-000000.wav", time.monotonic() + timeout
+        while not (os.path.exists(f) and os.path.getsize(f) > 44 + seconds * 32000):
+            self.assertIsNone(p.poll(), "the recorder stopped by itself")
+            self.assertLess(time.monotonic(), end, "no sound arrived")
+            time.sleep(0.05)
+
     def frames(self, d):
         with wave.open(sorted(glob.glob(d + "/seg-*.wav"))[0]) as w:
             return w.getnframes()
 
     @unittest.skipIf(sys.platform.startswith("win"), "signals are not used on Windows")
     def test_sigint_patches_header(self):
-        d = tempfile.mkdtemp(); p = self.spawn(d); time.sleep(2.5)
+        d = tempfile.mkdtemp(); p = self.spawn(d); self.wait_for_audio(p, d)
         p.send_signal(signal.SIGINT); p.communicate(timeout=10)
         self.assertEqual(p.returncode, 0); self.assertGreater(self.frames(d), 16000)
 
     def test_stop_file(self):
         d = tempfile.mkdtemp(); sf = d + "/STOP"
-        p = self.spawn(d, "--stop-file", sf); time.sleep(2.5); open(sf, "w").close()
+        p = self.spawn(d, "--stop-file", sf); self.wait_for_audio(p, d); open(sf, "w").close()
         p.communicate(timeout=10)
         self.assertEqual(p.returncode, 0); self.assertGreater(self.frames(d), 16000)
 

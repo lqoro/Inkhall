@@ -2,14 +2,14 @@
 
 A fake engine only -- never the microphone, never whisper or fluidaudio.
 Run: python -m unittest discover -s tests"""
-import importlib, json, os, shutil, stat, sys, tempfile, threading, time, unittest, wave
+import importlib, json, os, shutil, sys, tempfile, threading, time, unittest, wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from test_models_hw import fresh_modules
+from _testenv import fake_program  # noqa: E402
+from test_models_hw import fresh_modules  # noqa: E402
 
 
 def wait_for(pred, timeout=5.0, what="condition"):
@@ -53,10 +53,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        engine = Path(self.tmp) / "fluidaudiocli"
-        engine.write_text("#!/bin/sh\nexit 0\n")
-        engine.chmod(engine.stat().st_mode | stat.S_IXUSR)
-        self.engine = engine
+        self.engine = engine = fake_program(Path(self.tmp) / "fluidaudiocli")
         self.models = fresh_modules(self.tmp, LECTERN_MODEL_DIR=str(Path(self.tmp) / "models"),
                                     LECTERN_FLUIDAUDIO=str(engine), LECTERN_WARMUP="1")
         self.models.LEGACY_DIR = self.models.BENCH_DIR = Path(self.tmp) / "none"
@@ -286,11 +283,14 @@ class ParakeetProgress(Base):
     """fluidaudiocli reports nothing while it runs, so the job says so instead
     of sitting at a fixed percentage."""
 
-    FAKE = "#!/bin/sh\nout=\"\"; prev=\"\"\nfor a in \"$@\"; do [ \"$prev\" = \"--output-json\" ] && out=\"$a\"; prev=\"$a\"; done\n" \
-           "echo '{\"wordTimings\":[{\"word\":\"Hi.\",\"startTime\":0.5,\"endTime\":0.9}]}' > \"$out\"\n"
+    FAKE = """
+import json, sys
+with open(sys.argv[sys.argv.index("--output-json") + 1], "w") as f:
+    json.dump({"wordTimings": [{"word": "Hi.", "startTime": 0.5, "endTime": 0.9}]}, f)
+"""
 
     def test_run_whisper_says_no_percentage_then_done(self):
-        self.engine.write_text(self.FAKE)
+        fake_program(Path(self.tmp) / "fluidaudiocli", self.FAKE)
         wav = Path(self.tmp) / "a.wav"
         wav.write_bytes(b"RIFF")
         seen = []

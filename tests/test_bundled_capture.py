@@ -5,7 +5,8 @@ import os, stat, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _testenv  # noqa: E402,F401
 from lectern import capture, config  # noqa: E402
 
 
@@ -38,6 +39,7 @@ class BundledHelper(unittest.TestCase):
         with self.env(LECTERN_BIN_DIR=os.pathsep.join([str(empty), str(self.dir)])):
             self.assertEqual(capture.bundled(), helper)
 
+    @unittest.skipIf(os.name == "nt", "Windows files have no executable bit")
     def test_non_executable_file_is_ignored(self):
         fake_helper(self.dir, executable=False)
         with self.env(LECTERN_BIN_DIR=str(self.dir)):

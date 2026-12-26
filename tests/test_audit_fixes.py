@@ -6,7 +6,8 @@ import importlib, json, os, shutil, socket, sys, tempfile, unittest, wave
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _testenv  # noqa: E402,F401
 from tests.test_release_fixes import Base  # noqa: E402
 
 
